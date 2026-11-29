@@ -2,20 +2,28 @@ package com.pavan.zenith.catalog.adapter.in.web;
 
 import com.pavan.zenith.catalog.adapter.in.web.dto.CreateEventRequest;
 import com.pavan.zenith.catalog.adapter.in.web.dto.EventResponse;
+import com.pavan.zenith.catalog.adapter.in.web.dto.PatchEventRequest;
+import com.pavan.zenith.catalog.adapter.in.web.dto.UpdateEventRequest;
+import com.pavan.zenith.catalog.application.port.in.CancelEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.CreateEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.GetEventQuery;
 import com.pavan.zenith.catalog.application.port.in.GetEventUseCase;
+import com.pavan.zenith.catalog.application.port.in.PatchEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.PublishEventCommand;
 import com.pavan.zenith.catalog.application.port.in.PublishEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.SearchEventsQuery;
+import com.pavan.zenith.catalog.application.port.in.UpdateEventUseCase;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,6 +41,9 @@ public class EventController {
   private final GetEventUseCase getEvent;
   private final SearchEventsQuery searchEvents;
   private final PublishEventUseCase publishEvent;
+  private final UpdateEventUseCase updateEvent;
+  private final PatchEventUseCase patchEvent;
+  private final CancelEventUseCase cancelEvent;
   private final EventWebMapper mapper;
 
   public EventController(
@@ -40,11 +51,17 @@ public class EventController {
       final GetEventUseCase getEvent,
       final SearchEventsQuery searchEvents,
       final PublishEventUseCase publishEvent,
+      final UpdateEventUseCase updateEvent,
+      final PatchEventUseCase patchEvent,
+      final CancelEventUseCase cancelEvent,
       final EventWebMapper mapper) {
     this.createEvent = createEvent;
     this.getEvent = getEvent;
     this.searchEvents = searchEvents;
     this.publishEvent = publishEvent;
+    this.updateEvent = updateEvent;
+    this.patchEvent = patchEvent;
+    this.cancelEvent = cancelEvent;
     this.mapper = mapper;
   }
 
@@ -78,6 +95,35 @@ public class EventController {
   @PostMapping("/{id}/publish")
   public ResponseEntity<Void> publish(@PathVariable final UUID id) {
     publishEvent.publish(new PublishEventCommand(id));
+    return ResponseEntity.noContent().build();
+  }
+
+  // PUT: "make the thing at this address look exactly like this body" - a
+  // full replacement, idempotent by nature: sending the same body twice
+  // leaves the same state as sending it once.
+  @PutMapping("/{id}")
+  public ResponseEntity<Void> replace(
+      @PathVariable final UUID id, @Valid @RequestBody final UpdateEventRequest request) {
+    updateEvent.replace(mapper.toCommand(id, request));
+    return ResponseEntity.noContent().build();
+  }
+
+  // PATCH: "change only these parts". The content type names the dialect:
+  // JSON Merge Patch - send the fields you want changed, omit the rest.
+  @PatchMapping(value = "/{id}", consumes = "application/merge-patch+json")
+  public ResponseEntity<Void> patch(
+      @PathVariable final UUID id, @Valid @RequestBody final PatchEventRequest request) {
+    patchEvent.patch(mapper.toPatchCommand(id, request));
+    return ResponseEntity.noContent().build();
+  }
+
+  // DELETE: for a ticketed event, "delete" means CANCEL, never erase - sold
+  // tickets are history that must survive. Idempotent: deleting twice
+  // answers 204 twice, because the asked-for state is already true.
+  @DeleteMapping("/{id}")
+  public ResponseEntity<Void> cancel(
+      @PathVariable final UUID id, @RequestParam(required = false) final String reason) {
+    cancelEvent.cancel(mapper.toCancelCommand(id, reason));
     return ResponseEntity.noContent().build();
   }
 }

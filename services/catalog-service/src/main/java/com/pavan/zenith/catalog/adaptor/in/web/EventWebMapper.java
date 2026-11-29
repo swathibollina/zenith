@@ -2,14 +2,21 @@ package com.pavan.zenith.catalog.adapter.in.web;
 
 import com.pavan.zenith.catalog.adapter.in.web.dto.CreateEventRequest;
 import com.pavan.zenith.catalog.adapter.in.web.dto.EventResponse;
+import com.pavan.zenith.catalog.adapter.in.web.dto.PatchEventRequest;
 import com.pavan.zenith.catalog.adapter.in.web.dto.PriceTierResponse;
+import com.pavan.zenith.catalog.adapter.in.web.dto.UpdateEventRequest;
+import com.pavan.zenith.catalog.application.port.in.CancelEventCommand;
 import com.pavan.zenith.catalog.application.port.in.CreateEventCommand;
+import com.pavan.zenith.catalog.application.port.in.PatchEventCommand;
 import com.pavan.zenith.catalog.application.port.in.SearchEventsCriteria;
+import com.pavan.zenith.catalog.application.port.in.UpdateEventCommand;
 import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
 import com.pavan.zenith.catalog.domain.model.PriceTier;
+import com.pavan.zenith.catalog.domain.model.Reason;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
@@ -70,5 +77,38 @@ public interface EventWebMapper {
   default SearchEventsCriteria toCriteria(String titleContains, String status) {
     return new SearchEventsCriteria(
         titleContains, status == null ? null : Event.Status.valueOf(status));
+  }
+
+  // Two sources this time: the id from the URL, the new state from the body.
+  @Mapping(target = "eventId", source = "id")
+  @Mapping(target = "title", source = "request.title")
+  @Mapping(target = "venueZone", source = "request.venueTimezone")
+  @Mapping(
+      target = "dates",
+      expression = "java(new DateRange(request.startsAt(), request.endsAt()))")
+  @Mapping(target = "salesStart", source = "request.salesStartAt")
+  UpdateEventCommand toCommand(UUID id, UpdateEventRequest request);
+
+  // Hand-written: every field is optional, so each conversion must first ask
+  // "was this even sent?". The dates travel as a pair - sending one without
+  // the other is a client mistake we refuse loudly (an ugly 500 until Task
+  // 1.8 dresses it as a 400) rather than guess silently.
+  default PatchEventCommand toPatchCommand(UUID id, PatchEventRequest request) {
+    if ((request.startsAt() == null) != (request.endsAt() == null)) {
+      throw new IllegalArgumentException("startsAt and endsAt must be provided together");
+    }
+    DateRange dates =
+        request.startsAt() == null ? null : new DateRange(request.startsAt(), request.endsAt());
+    ZoneId zone = request.venueTimezone() == null ? null : ZoneId.of(request.venueTimezone());
+    return new PatchEventCommand(id, request.title(), zone, dates, request.salesStartAt());
+  }
+
+  // DELETE carries no body, but the command insists on a reason - so a
+  // client that gives none gets an honest default recorded instead.
+  default CancelEventCommand toCancelCommand(UUID id, String reason) {
+    return new CancelEventCommand(
+        id,
+        new Reason(
+            reason == null || reason.isBlank() ? "cancelled without a stated reason" : reason));
   }
 }

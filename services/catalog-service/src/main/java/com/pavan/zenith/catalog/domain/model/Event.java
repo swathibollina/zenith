@@ -27,13 +27,13 @@ public class Event {
   }
 
   private final UUID id;
-  private final ZoneId venueZone;
-  private final Instant salesStart;
   private final List<PriceTier> tiers = new ArrayList<>();
   // Facts recorded by successful intention methods, waiting to be pulled.
   // The domain only writes these notes; it never sends them anywhere itself.
   private final List<Object> domainEvents = new ArrayList<>();
   private String title;
+  private ZoneId venueZone;
+  private Instant salesStart;
   private DateRange dates;
   private Status status;
   private Reason cancellationReason;
@@ -194,6 +194,12 @@ public class Event {
     }
     requireNow(now);
     refuseIfCancelled();
+    if (newDates.equals(this.dates)) {
+      // "Move it to where it already is" is not a move: nothing changes and
+      // no fact is recorded. This is what lets the same replacement arrive
+      // twice without leaving a second trace (idempotency).
+      return;
+    }
     this.dates = newDates;
     domainEvents.add(new EventRescheduled(id, now, new EventSchedule(newDates.start(), venueZone)));
   }
@@ -214,6 +220,22 @@ public class Event {
     }
     refuseIfCancelled();
     this.title = newTitle;
+  }
+
+  public void relocate(final ZoneId newVenueZone) {
+    if (newVenueZone == null) {
+      throw new IllegalArgumentException("venueZone must not be null");
+    }
+    refuseIfCancelled();
+    this.venueZone = newVenueZone;
+  }
+
+  public void changeSalesStart(final Instant newSalesStart) {
+    if (newSalesStart == null) {
+      throw new IllegalArgumentException("salesStart must not be null");
+    }
+    refuseIfCancelled();
+    this.salesStart = newSalesStart;
   }
 
   // Hands out the recorded facts and wipes the list in the same move, so the

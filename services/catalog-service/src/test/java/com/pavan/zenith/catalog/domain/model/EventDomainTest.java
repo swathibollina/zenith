@@ -153,6 +153,28 @@ class EventDomainTest {
   }
 
   @Test
+  void rescheduleToTheSameDatesChangesNothingAndRecordsNothing() {
+    Event event = draftEvent(ID);
+    event.reschedule(event.dates(), NOW);
+    assertEquals(0, event.pullDomainEvents().size());
+  }
+
+  @Test
+  void relocateReplacesTheVenueZone() {
+    Event event = draftEvent(ID);
+    event.relocate(ZoneId.of("Europe/London"));
+    assertEquals(ZoneId.of("Europe/London"), event.venueZone());
+  }
+
+  @Test
+  void changeSalesStartReplacesIt() {
+    Event event = draftEvent(ID);
+    Instant newSalesStart = SALES_START.plus(7, ChronoUnit.DAYS);
+    event.changeSalesStart(newSalesStart);
+    assertEquals(newSalesStart, event.salesStart());
+  }
+
+  @Test
   void cancelRecordsTheReasonAndFreezesTheEvent() {
     Event event = publishable(ID);
     event.publish(NOW);
@@ -164,6 +186,8 @@ class EventDomainTest {
     assertThrows(EventAlreadyCancelledException.class, () -> event.reschedule(event.dates(), NOW));
     assertThrows(EventAlreadyCancelledException.class, () -> event.cancel(new Reason("twice")));
     assertThrows(EventAlreadyCancelledException.class, () -> event.rename("New Name"));
+    assertThrows(EventAlreadyCancelledException.class, () -> event.relocate(KOLKATA));
+    assertThrows(EventAlreadyCancelledException.class, () -> event.changeSalesStart(SALES_START));
   }
 
   @Test
@@ -173,6 +197,8 @@ class EventDomainTest {
     assertThrows(IllegalArgumentException.class, () -> event.reschedule(null, NOW));
     assertThrows(IllegalArgumentException.class, () -> event.cancel(null));
     assertThrows(IllegalArgumentException.class, () -> event.rename(" "));
+    assertThrows(IllegalArgumentException.class, () -> event.relocate(null));
+    assertThrows(IllegalArgumentException.class, () -> event.changeSalesStart(null));
   }
 
   @Test

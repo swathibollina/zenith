@@ -1,11 +1,18 @@
 package com.pavan.zenith.catalog.adapter.in.web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.pavan.zenith.catalog.adapter.in.web.dto.CreateEventRequest;
 import com.pavan.zenith.catalog.adapter.in.web.dto.EventResponse;
+import com.pavan.zenith.catalog.adapter.in.web.dto.PatchEventRequest;
 import com.pavan.zenith.catalog.adapter.in.web.dto.PriceTierResponse;
+import com.pavan.zenith.catalog.adapter.in.web.dto.UpdateEventRequest;
+import com.pavan.zenith.catalog.application.port.in.CancelEventCommand;
 import com.pavan.zenith.catalog.application.port.in.CreateEventCommand;
+import com.pavan.zenith.catalog.application.port.in.PatchEventCommand;
+import com.pavan.zenith.catalog.application.port.in.UpdateEventCommand;
 import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
 import com.pavan.zenith.catalog.domain.model.PriceTier;
@@ -56,6 +63,61 @@ class EventWebMapperTest {
     assertEquals("GOLD", tier.code());
     assertEquals(new BigDecimal("1500.00"), tier.amount());
     assertEquals("INR", tier.currency());
+  }
+
+  @Test
+  void everyReplaceFieldReachesTheCommand() {
+    UpdateEventRequest request =
+        new UpdateEventRequest(
+            "Aurora Nights (Rescheduled)",
+            "Europe/London",
+            Instant.parse("2027-06-01T18:00:00Z"),
+            Instant.parse("2027-06-01T21:00:00Z"),
+            Instant.parse("2027-02-01T00:00:00Z"));
+
+    UpdateEventCommand command =
+        mapper.toCommand(UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"), request);
+
+    assertEquals(UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"), command.eventId());
+    assertEquals("Aurora Nights (Rescheduled)", command.title());
+    assertEquals(ZoneId.of("Europe/London"), command.venueZone());
+    assertEquals(Instant.parse("2027-06-01T18:00:00Z"), command.dates().start());
+    assertEquals(Instant.parse("2027-06-01T21:00:00Z"), command.dates().end());
+    assertEquals(Instant.parse("2027-02-01T00:00:00Z"), command.salesStart());
+  }
+
+  @Test
+  void patchMapsOnlyWhatWasSentAndLeavesTheRestNull() {
+    PatchEventRequest request =
+        new PatchEventRequest("Aurora Nights - Encore", null, null, null, null);
+
+    PatchEventCommand command =
+        mapper.toPatchCommand(UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"), request);
+
+    assertEquals("Aurora Nights - Encore", command.title());
+    assertNull(command.venueZone());
+    assertNull(command.dates());
+    assertNull(command.salesStart());
+  }
+
+  @Test
+  void patchRefusesALoneDateBecauseTheyTravelAsAPair() {
+    PatchEventRequest request =
+        new PatchEventRequest(null, null, Instant.parse("2027-06-01T18:00:00Z"), null, null);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            mapper.toPatchCommand(
+                UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"), request));
+  }
+
+  @Test
+  void cancelGetsAnHonestDefaultReasonWhenTheClientGaveNone() {
+    CancelEventCommand command =
+        mapper.toCancelCommand(UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"), null);
+
+    assertEquals("cancelled without a stated reason", command.reason().text());
   }
 
   @Test

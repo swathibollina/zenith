@@ -6,20 +6,29 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.pavan.zenith.catalog.application.port.in.CancelEventCommand;
+import com.pavan.zenith.catalog.application.port.in.CancelEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.CreateEventCommand;
 import com.pavan.zenith.catalog.application.port.in.CreateEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.GetEventQuery;
 import com.pavan.zenith.catalog.application.port.in.GetEventUseCase;
+import com.pavan.zenith.catalog.application.port.in.PatchEventCommand;
+import com.pavan.zenith.catalog.application.port.in.PatchEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.PublishEventCommand;
 import com.pavan.zenith.catalog.application.port.in.PublishEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.SearchEventsCriteria;
 import com.pavan.zenith.catalog.application.port.in.SearchEventsQuery;
+import com.pavan.zenith.catalog.application.port.in.UpdateEventCommand;
+import com.pavan.zenith.catalog.application.port.in.UpdateEventUseCase;
 import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
 import com.pavan.zenith.catalog.domain.model.PriceTier;
@@ -55,6 +64,9 @@ class EventControllerTest {
   @MockitoBean private GetEventUseCase getEvent;
   @MockitoBean private SearchEventsQuery searchEvents;
   @MockitoBean private PublishEventUseCase publishEvent;
+  @MockitoBean private UpdateEventUseCase updateEvent;
+  @MockitoBean private PatchEventUseCase patchEvent;
+  @MockitoBean private CancelEventUseCase cancelEvent;
 
   @Test
   void createAnswers201WithTheNewAddressInTheLocationHeader() throws Exception {
@@ -157,6 +169,84 @@ class EventControllerTest {
     mockMvc.perform(post("/api/events/{id}/publish", ID)).andExpect(status().isNoContent());
 
     verify(publishEvent).publish(new PublishEventCommand(ID));
+  }
+
+  @Test
+  void putAnswers204AndPassesTheFullReplacement() throws Exception {
+    mockMvc
+        .perform(
+            put("/api/events/{id}", ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "title": "Aurora Nights (Rescheduled)",
+                      "venueTimezone": "Europe/London",
+                      "startsAt": "2027-06-01T18:00:00Z",
+                      "endsAt": "2027-06-01T21:00:00Z",
+                      "salesStartAt": "2027-02-01T00:00:00Z"
+                    }
+                    """))
+        .andExpect(status().isNoContent());
+
+    ArgumentCaptor<UpdateEventCommand> sent = ArgumentCaptor.captor();
+    verify(updateEvent).replace(sent.capture());
+    assertEquals(ID, sent.getValue().eventId());
+    assertEquals("Aurora Nights (Rescheduled)", sent.getValue().title());
+  }
+
+  @Test
+  void putWithABlankTitleAnswers400AndNeverReachesThePort() throws Exception {
+    mockMvc
+        .perform(
+            put("/api/events/{id}", ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "title": "   ",
+                      "venueTimezone": "Europe/London",
+                      "startsAt": "2027-06-01T18:00:00Z",
+                      "endsAt": "2027-06-01T21:00:00Z",
+                      "salesStartAt": "2027-02-01T00:00:00Z"
+                    }
+                    """))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(updateEvent);
+  }
+
+  @Test
+  void patchAnswers204AndPassesOnlyWhatWasSent() throws Exception {
+    mockMvc
+        .perform(
+            patch("/api/events/{id}", ID)
+                .contentType(MediaType.valueOf("application/merge-patch+json"))
+                .content(
+                    """
+                    {
+                      "title": "Aurora Nights - Encore"
+                    }
+                    """))
+        .andExpect(status().isNoContent());
+
+    ArgumentCaptor<PatchEventCommand> sent = ArgumentCaptor.captor();
+    verify(patchEvent).patch(sent.capture());
+    assertEquals("Aurora Nights - Encore", sent.getValue().title());
+    assertNull(sent.getValue().dates());
+    assertNull(sent.getValue().venueZone());
+  }
+
+  @Test
+  void deleteAnswers204AndCarriesTheReason() throws Exception {
+    mockMvc
+        .perform(delete("/api/events/{id}", ID).param("reason", "venue flooded"))
+        .andExpect(status().isNoContent());
+
+    ArgumentCaptor<CancelEventCommand> sent = ArgumentCaptor.captor();
+    verify(cancelEvent).cancel(sent.capture());
+    assertEquals(ID, sent.getValue().eventId());
+    assertEquals("venue flooded", sent.getValue().reason().text());
   }
 
   // A fully populated domain event for the query tests. The real mapper
