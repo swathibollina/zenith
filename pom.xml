@@ -97,6 +97,12 @@
                 <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/checkstyle.xml</configLocation>
                 <consoleOutput>true</consoleOutput>
                 <includeTestSourceDirectory>true</includeTestSourceDirectory>
+                    <!-- Check only code written by humans. Generated sources
+                    (e.g. MapStruct's *Impl classes under target/) follow
+                    the generator's style, not ours. -->
+                <sourceDirectories>
+                    <sourceDirectory>${project.basedir}/src/main/java</sourceDirectory>
+                </sourceDirectories>
             </configuration>
             <executions>
                 <execution>
