@@ -1,0 +1,217 @@
+{
+  "info": {
+    "name": "zenith catalog - event API",
+    "description": "All requests for the catalog event endpoints. Run top to bottom: request 1 stores the new event id in the collection variable {{eventId}}, which the get/publish requests reuse. Expected statuses are in each request name; the (wart) ones are known 500s that Task 1.8 will fix.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "eventId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. create event (expect 201 + Location)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const loc = pm.response.headers.get('Location');",
+              "if (loc) { pm.collectionVariables.set('eventId', loc.split('/').pop()); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Aurora Nights\",\n  \"venueTimezone\": \"Asia/Kolkata\",\n  \"startsAt\": \"2027-03-01T12:00:00Z\",\n  \"endsAt\": \"2027-03-01T15:00:00Z\",\n  \"salesStartAt\": \"2027-01-01T00:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "2. create second event (expect 201)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Midnight Ragas\",\n  \"venueTimezone\": \"Asia/Kolkata\",\n  \"startsAt\": \"2027-04-10T14:00:00Z\",\n  \"endsAt\": \"2027-04-10T17:00:00Z\",\n  \"salesStartAt\": \"2027-01-15T00:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "3. get one event (expect 200)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/events/{{eventId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events", "{{eventId}}"]
+        }
+      }
+    },
+    {
+      "name": "4. search all events (expect 200)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"]
+        }
+      }
+    },
+    {
+      "name": "5. search by title (expect 200)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/events?titleContains=ragas",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"],
+          "query": [{ "key": "titleContains", "value": "ragas" }]
+        }
+      }
+    },
+    {
+      "name": "6. search by status (expect 200)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/events?status=PUBLISHED",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"],
+          "query": [{ "key": "status", "value": "PUBLISHED" }]
+        }
+      }
+    },
+    {
+      "name": "7. publish event (204 by design; today 500 - no tier yet)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/events/{{eventId}}/publish",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events", "{{eventId}}", "publish"]
+        }
+      }
+    },
+    {
+      "name": "8. create - blank title (expect 400)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"   \",\n  \"venueTimezone\": \"Asia/Kolkata\",\n  \"startsAt\": \"2027-03-01T12:00:00Z\",\n  \"endsAt\": \"2027-03-01T15:00:00Z\",\n  \"salesStartAt\": \"2027-01-01T00:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "9. create - past dates (expect 400)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Aurora Nights\",\n  \"venueTimezone\": \"Asia/Kolkata\",\n  \"startsAt\": \"2020-03-01T12:00:00Z\",\n  \"endsAt\": \"2020-03-01T15:00:00Z\",\n  \"salesStartAt\": \"2020-01-01T00:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "10. create - backwards dates (expect 400)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Aurora Nights\",\n  \"venueTimezone\": \"Asia/Kolkata\",\n  \"startsAt\": \"2027-03-01T15:00:00Z\",\n  \"endsAt\": \"2027-03-01T12:00:00Z\",\n  \"salesStartAt\": \"2027-01-01T00:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "11. create - missing fields (expect 400)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Aurora Nights\"\n}"
+        }
+      }
+    },
+    {
+      "name": "12. create - unreal timezone (wart: 500 today, 400 after Task 1.8)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/api/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Aurora Nights\",\n  \"venueTimezone\": \"Mars/Olympus-Mons\",\n  \"startsAt\": \"2027-03-01T12:00:00Z\",\n  \"endsAt\": \"2027-03-01T15:00:00Z\",\n  \"salesStartAt\": \"2027-01-01T00:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "13. get unknown id (wart: 500 today, 404 after Task 1.8)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/events/00000000-0000-0000-0000-000000000000",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events", "00000000-0000-0000-0000-000000000000"]
+        }
+      }
+    },
+    {
+      "name": "14. search - lowercase status (wart: 500 today, 400 after Task 1.8)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/events?status=published",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "events"],
+          "query": [{ "key": "status", "value": "published" }]
+        }
+      }
+    }
+  ]
+}

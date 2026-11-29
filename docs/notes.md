@@ -41,3 +41,34 @@ switches were.
 
 One-line criterion to say out loud: state, shared steps, growth, isolated
 tests - no tick, no hierarchy.
+
+## 2026-11-29 - Why edge validation plus domain guards is not duplication (Task 1.7, Step 4)
+
+Question asked: I validate requests at the REST edge and my domain aggregates
+re-check the same invariants. Why is that duplication correct rather than
+redundant?
+
+Four reasons, in the order I would say them:
+
+1. **The edge is one door among many.** Bean Validation runs only on HTTP
+   request bodies. A Kafka consumer (Phase 6), a scheduled job, another use
+   case, a test, or a plain bug all reach the domain without ever passing a
+   controller. A rule that lives only at the edge is a rule that holds only
+   sometimes.
+2. **They serve different audiences.** The edge's 400-with-field-names is a
+   courtesy to the CLIENT: fast, polite, fixable. The domain exception is a
+   guarantee to the SYSTEM: invalid state cannot exist, whoever is calling.
+3. **They know different things.** An annotation sees one request body in
+   isolation. The domain sees stored state and history: "this event is
+   already published", "that tier code already exists", "sales already
+   started" need the aggregate plus the clock - no @NotBlank can know them.
+4. **They drift safely.** Someone relaxing an edge rule for a new client
+   cannot silently relax the business rule; the domain still refuses, tests
+   still fail, and the mistake surfaces instead of corrupting data.
+
+Proof in code: EdgeBypassedDomainStillRefusesTest calls the records and use
+cases directly - no controller, no @Valid - and every bad input still dies,
+each at its proper depth (command guard, value object, aggregate).
+
+One-line answer to say out loud: the edge is a courtesy you can bypass; the
+domain guard is the guarantee you cannot.

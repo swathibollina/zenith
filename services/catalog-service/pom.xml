@@ -13,6 +13,9 @@
     </parent>
 
     <artifactId>catalog-service</artifactId>
+    <properties>
+        <mapstruct.version>1.6.3</mapstruct.version>
+    </properties>
 
     <dependencies>
         <dependency>
@@ -32,9 +35,25 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- Bean Validation: the @NotBlank/@NotNull annotation standard plus
+     the engine (Hibernate Validator) that reads the annotations and
+     produces violations. Spring's @Valid plugs this engine into
+     controllers; the engine itself needs no Spring at all. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Boot 4 splits test support per technology: the @WebMvcTest slice
+     annotation ships in the web module's own test artifact, not in
+     the generic starter-test. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- @Transactional lives here. The transaction manager itself arrives
@@ -44,6 +63,15 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-tx</artifactId>
         </dependency>
+        <!-- MapStruct writes the DTO <-> command/domain copying code at
+     compile time. This artifact is only the annotations; the
+     generator itself is the processor wired into the compiler
+     plugin below. -->
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -51,6 +79,19 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
             </plugin>
         </plugins>
     </build>
