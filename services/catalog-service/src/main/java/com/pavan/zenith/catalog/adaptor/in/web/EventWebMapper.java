@@ -14,6 +14,7 @@ import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
 import com.pavan.zenith.catalog.domain.model.PriceTier;
 import com.pavan.zenith.catalog.domain.model.Reason;
+import com.pavan.zenith.common.web.error.InvalidRequestException;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
@@ -66,17 +67,33 @@ public interface EventWebMapper {
   }
 
   // MapStruct finds this by matching types (String -> ZoneId) and uses it
-  // wherever that conversion is needed.
+  // wherever that conversion is needed. A made-up timezone is a client
+  // mistake, so we name it in caller-safe words: InvalidRequestException
+  // messages are the only raw-conversion text the error handler will quote.
   default ZoneId toZoneId(String zoneId) {
-    return ZoneId.of(zoneId);
+    try {
+      return ZoneId.of(zoneId); // explodes on "Mars/Olympus-Mons"
+    } catch (java.time.DateTimeException exception) {
+      // swap the raw object for ours, with a note safe to send back
+      throw new InvalidRequestException("unknown timezone: " + zoneId);
+    }
   }
 
   // Query-string filters -> criteria record. Lives here so the controller
-  // never touches the domain's Status enum (an unknown status name throws
-  // and becomes an ugly 500 for now - Task 1.8 gives it a proper 400).
+  // never touches the domain's Status enum. An unknown status name is again
+  // a client mistake, translated into words safe to send back.
   default SearchEventsCriteria toCriteria(String titleContains, String status) {
-    return new SearchEventsCriteria(
-        titleContains, status == null ? null : Event.Status.valueOf(status));
+    if (status == null) {
+      return new SearchEventsCriteria(titleContains, null);
+    }
+    try {
+      return new SearchEventsCriteria(titleContains, Event.Status.valueOf(status));
+    } catch (IllegalArgumentException exception) {
+      // valueOf explodes on "published" (it only knows PUBLISHED);
+      // tell the caller the exact menu instead of showing them a 500
+      throw new InvalidRequestException(
+          "unknown status: " + status + " (valid values: DRAFT, PUBLISHED, CANCELLED)");
+    }
   }
 
   // Two sources this time: the id from the URL, the new state from the body.
@@ -91,15 +108,15 @@ public interface EventWebMapper {
 
   // Hand-written: every field is optional, so each conversion must first ask
   // "was this even sent?". The dates travel as a pair - sending one without
-  // the other is a client mistake we refuse loudly (an ugly 500 until Task
-  // 1.8 dresses it as a 400) rather than guess silently.
+  // the other is a client mistake we refuse loudly (a 400 with these exact
+  // words) rather than guess silently.
   default PatchEventCommand toPatchCommand(UUID id, PatchEventRequest request) {
     if ((request.startsAt() == null) != (request.endsAt() == null)) {
-      throw new IllegalArgumentException("startsAt and endsAt must be provided together");
+      throw new InvalidRequestException("startsAt and endsAt must be provided together");
     }
     DateRange dates =
         request.startsAt() == null ? null : new DateRange(request.startsAt(), request.endsAt());
-    ZoneId zone = request.venueTimezone() == null ? null : ZoneId.of(request.venueTimezone());
+    ZoneId zone = request.venueTimezone() == null ? null : toZoneId(request.venueTimezone());
     return new PatchEventCommand(id, request.title(), zone, dates, request.salesStartAt());
   }
 

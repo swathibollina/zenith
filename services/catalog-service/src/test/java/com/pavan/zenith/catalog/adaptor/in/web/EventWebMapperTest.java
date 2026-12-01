@@ -18,6 +18,7 @@ import com.pavan.zenith.catalog.domain.model.Event;
 import com.pavan.zenith.catalog.domain.model.PriceTier;
 import com.pavan.zenith.catalog.domain.model.TierCode;
 import com.pavan.zenith.common.values.Money;
+import com.pavan.zenith.common.web.error.InvalidRequestException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -106,7 +107,7 @@ class EventWebMapperTest {
         new PatchEventRequest(null, null, Instant.parse("2027-06-01T18:00:00Z"), null, null);
 
     assertThrows(
-        IllegalArgumentException.class,
+        InvalidRequestException.class,
         () ->
             mapper.toPatchCommand(
                 UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"), request));

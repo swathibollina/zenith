@@ -11,9 +11,50 @@
         <version>0.1.0-SNAPSHOT</version>
     </parent>
     <dependencies>
+        <!-- Spring's web classes for the error handler (since piece 2). -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-webmvc</artifactId>
+        </dependency>
+        <!-- The auto-activation machinery (since piece 3). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <!-- SLF4J logging front door + the MDC pocket (since piece 8). -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <!-- Servlet classes for the filter; the running service's own web
+            server supplies them at runtime (since piece 8). -->
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- NEW - pretend request/response objects (MockHttpServletRequest
+            and friends) so tests can exercise the filter without starting
+            any real web server. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- NEW - and the gotcha: SLF4J is only a FRONT DOOR. If no actual
+            logging engine stands behind it, the MDC pocket silently does
+            nothing - put something in, get null back out. Running services
+            get the logback engine automatically from Spring Boot; this
+            module's TESTS must bring their own, or every traceId test
+            fails confusingly. -->
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
