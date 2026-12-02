@@ -24,14 +24,14 @@ Base URL: `http://localhost:8080`
 | 4 | Search - all events | `GET /api/events` | none | 200 |
 | 5 | Search - by title | `GET /api/events?titleContains=ragas` | none | 200 |
 | 6 | Search - by status | `GET /api/events?status=PUBLISHED` | none | 200 (empty list until publish works) |
-| 7 | Publish | `POST /api/events/{id}/publish` | none | 204 by design; today 500 (wart 1) |
-| 8 | Create - blank title | `POST /api/events` | `create-event-invalid-blank-title.json` | 400 |
-| 9 | Create - past dates | `POST /api/events` | `create-event-invalid-past-dates.json` | 400 |
-| 10 | Create - backwards dates (end before start) | `POST /api/events` | `create-event-invalid-backwards-dates.json` | 400 |
-| 11 | Create - missing fields (only title sent) | `POST /api/events` | `create-event-invalid-missing-fields.json` | 400 |
-| 12 | Create - unreal timezone | `POST /api/events` | `create-event-invalid-bad-timezone.json` | 500 (wart 2) |
-| 13 | Get unknown id | `GET /api/events/00000000-0000-0000-0000-000000000000` | none | 500 (wart 3) |
-| 14 | Search - lowercase status | `GET /api/events?status=published` | none | 500 (wart 4) |
+| 7 | Publish | `POST /api/events/{id}/publish` | none | 204 once the event has a tier; 409 `EVENT_HAS_NO_PRICE_TIER` until then |
+| 8 | Create - blank title | `POST /api/events` | `create-event-invalid-blank-title.json` | 400 `VALIDATION_FAILED`, `errors[]` names `title` |
+| 9 | Create - past dates | `POST /api/events` | `create-event-invalid-past-dates.json` | 400 `VALIDATION_FAILED` |
+| 10 | Create - backwards dates (end before start) | `POST /api/events` | `create-event-invalid-backwards-dates.json` | 400 `VALIDATION_FAILED` |
+| 11 | Create - missing fields (only title sent) | `POST /api/events` | `create-event-invalid-missing-fields.json` | 400 `VALIDATION_FAILED` |
+| 12 | Create - unreal timezone | `POST /api/events` | `create-event-invalid-bad-timezone.json` | 400 `INVALID_REQUEST` |
+| 13 | Get unknown id | `GET /api/events/00000000-0000-0000-0000-000000000000` | none | 404 `EVENT_NOT_FOUND` |
+| 14 | Search - lowercase status | `GET /api/events?status=published` | none | 400 `INVALID_REQUEST` |
 
 `{id}`: copy the UUID from the `Location` header that request 1 returns
 (the Postman collection in this folder captures it automatically).
@@ -54,13 +54,7 @@ and paste the content of the payload file. Send.
 - The valid payloads use 2027 dates. The edge rule demands future dates,
   so when the calendar catches up these files will start answering 400 -
   that is the rule working, not a bug. Move the dates forward.
-- The four warts are known and deliberate; Task 1.8 (one error contract
-  for the API) turns them into honest answers:
-  - Wart 1: publish refuses because the event has no price tier yet -
-    the domain is right, but the refusal should be a 4xx with a message,
-    not a bare 500. (A tier-adding endpoint comes later.)
-  - Wart 2: an unreal timezone sails past the edge checks and explodes
-    in the mapper - should be a 400 naming the field.
-  - Wart 3: an unknown id should be 404, not 500.
-  - Wart 4: the status filter only understands exact enum names
-    (`DRAFT`, `PUBLISHED`, `CANCELLED`) - anything else should be 400.
+- Since Task 1.8 every failure returns `application/problem+json` with a
+  stable `code` (documented in `docs/error-codes.md`) and a `traceId`.
+  The 500 warts this table used to carry are gone: refusals now answer
+  404, 409 or 400 with a body that says which rule refused and why.
