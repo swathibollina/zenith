@@ -19,6 +19,7 @@ which is exactly why no client may ever string-match on it.
   translated (unknown enum name, unreal timezone), or a body the server cannot read.
 - **500** - something unexpected broke on our side. The body says nothing except a `traceId`;
   the full story is in our logs under that id.
+- **412 PRECONDITION_FAILED** - the request said "apply this only if the resource is still at the version I read" (the `If-Match` header), and it no longer is. GET the fresh state and retry.
 
 ## Platform codes (produced by `platform-common`)
 
@@ -39,3 +40,4 @@ which is exactly why no client may ever string-match on it.
 | `EVENT_HAS_NO_PRICE_TIER` | 409 | Publishing an event before adding at least one price tier. |
 | `SALES_START_IN_PAST` | 409 | Publishing while the sales start moment has already passed. |
 | `DUPLICATE_TIER_CODE` | 409 | Adding a price tier whose code the event already has. |
+| `EVENT_VERSION_STALE` | 412 | PUT carrying an `If-Match` version that is no longer current: someone saved the event after the client read it. |

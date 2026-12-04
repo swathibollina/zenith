@@ -4,12 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.pavan.zenith.catalog.adapter.out.persistence.InMemoryEventRepository;
+import com.pavan.zenith.catalog.application.port.in.EventPage;
 import com.pavan.zenith.catalog.application.port.in.SearchEventsCriteria;
 import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -26,9 +26,9 @@ class SearchEventsServiceTest {
     repository.save(draftEvent("MoonStage Acoustic Evening"));
     repository.save(draftEvent("Aurora Daybreak"));
 
-    List<Event> found = service.search(SearchEventsCriteria.unfiltered());
+    EventPage found = service.search(SearchEventsCriteria.unfiltered());
 
-    assertEquals(3, found.size());
+    assertEquals(3, found.events().size());
   }
 
   @Test
@@ -37,10 +37,10 @@ class SearchEventsServiceTest {
     repository.save(draftEvent("MoonStage Acoustic Evening"));
     repository.save(draftEvent("Aurora Daybreak"));
 
-    List<Event> found = service.search(new SearchEventsCriteria("aurora", null));
+    EventPage found = service.search(new SearchEventsCriteria("aurora", null, null, 20));
 
-    assertEquals(2, found.size());
-    assertTrue(found.stream().allMatch(event -> event.title().contains("Aurora")));
+    assertEquals(2, found.events().size());
+    assertTrue(found.events().stream().allMatch(event -> event.title().contains("Aurora")));
   }
 
   private static Event draftEvent(final String title) {

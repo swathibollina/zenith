@@ -1,8 +1,11 @@
 package com.pavan.zenith.catalog.adapter.out.persistence;
 
+import com.pavan.zenith.catalog.application.port.in.EventCursor;
+import com.pavan.zenith.catalog.application.port.in.EventPage;
 import com.pavan.zenith.catalog.application.port.in.SearchEventsCriteria;
 import com.pavan.zenith.catalog.application.port.out.EventRepository;
 import com.pavan.zenith.catalog.domain.model.Event;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,16 +41,50 @@ public class InMemoryEventRepository implements EventRepository {
     versions.merge(event.id(), 1L, Long::sum);
   }
 
+  // One fixed, total order: by start time, then by id as the tie-breaker.
+  // Total means every event has exactly one place in line - the property
+  // keyset pagination stands on.
+  private static final Comparator<Event> BY_START_THEN_ID =
+      Comparator.comparing((Event event) -> event.dates().start()).thenComparing(Event::id);
+
   @Override
-  public List<Event> search(final SearchEventsCriteria criteria) {
-    return store.values().stream()
-        .filter(event -> matchesTitle(event, criteria.titleContains()))
-        .filter(event -> matchesStatus(event, criteria.status()))
-        .toList();
+  public EventPage search(final SearchEventsCriteria criteria) {
+    // The limit+1 trick: ask for one row more than the page size. If that
+    // extra row exists there IS a next page (and we know where it starts);
+    // the extra row itself is never returned.
+    final List<Event> rows =
+        store.values().stream()
+            .filter(event -> matchesTitle(event, criteria.titleContains()))
+            .filter(event -> matchesStatus(event, criteria.status()))
+            .filter(event -> isAfter(event, criteria.after()))
+            .sorted(BY_START_THEN_ID)
+            .limit(criteria.limit() + 1L)
+            .toList();
+    if (rows.size() <= criteria.limit()) {
+      return new EventPage(rows, null); // nothing beyond this page
+    }
+    final List<Event> page = rows.subList(0, criteria.limit());
+    final Event last = page.getLast();
+    return new EventPage(page, new EventCursor(last.dates().start(), last.id()));
   }
 
-  // Not on the port: the application never needs this. A fake may offer
-  // extra inspection helpers for tests; the port stays shaped by use cases.
+  // The seek: keep only rows strictly beyond the bookmark in the sort order.
+  // Later than the bookmark's start time - or the same instant but a larger
+  // id (the tie-breaker deciding between same-time events).
+  private static boolean isAfter(final Event event, final EventCursor after) {
+    if (after == null) {
+      return true; // no bookmark: first page, start from the top
+    }
+    if (event.dates().start().isAfter(after.startsAt())) {
+      return true;
+    }
+    return event.dates().start().equals(after.startsAt()) && event.id().compareTo(after.id()) > 0;
+  }
+
+  // Promoted onto the port in Task 1.9: the Get use case now needs the
+  // version, so it stopped being a test-only helper. Ports grow only when
+  // a use case asks - never because an adapter happens to offer something.
+  @Override
   public long versionOf(final UUID id) {
     return versions.getOrDefault(id, 0L);
   }

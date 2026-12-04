@@ -77,14 +77,27 @@ class EventWebMapperTest {
             Instant.parse("2027-02-01T00:00:00Z"));
 
     UpdateEventCommand command =
-        mapper.toCommand(UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"), request);
+        mapper.toCommand(UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"), 3L, request);
 
     assertEquals(UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"), command.eventId());
+    assertEquals(3L, command.expectedVersion());
     assertEquals("Aurora Nights (Rescheduled)", command.title());
     assertEquals(ZoneId.of("Europe/London"), command.venueZone());
     assertEquals(Instant.parse("2027-06-01T18:00:00Z"), command.dates().start());
     assertEquals(Instant.parse("2027-06-01T21:00:00Z"), command.dates().end());
     assertEquals(Instant.parse("2027-02-01T00:00:00Z"), command.salesStart());
+  }
+
+  @Test
+  void ifMatchQuotesAreStrippedToTheBareVersion() {
+    assertEquals(3L, mapper.toExpectedVersion("\"3\""));
+  }
+
+  @Test
+  void aMissingOrNonsenseIfMatchIsRefusedInCallerSafeWords() {
+    assertThrows(InvalidRequestException.class, () -> mapper.toExpectedVersion(null));
+    assertThrows(InvalidRequestException.class, () -> mapper.toExpectedVersion("not-a-version"));
+    assertThrows(InvalidRequestException.class, () -> mapper.toExpectedVersion("\"0\""));
   }
 
   @Test

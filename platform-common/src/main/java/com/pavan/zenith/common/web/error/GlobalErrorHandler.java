@@ -48,6 +48,7 @@ public class GlobalErrorHandler extends ResponseEntityExceptionHandler {
           case NOT_FOUND -> HttpStatus.NOT_FOUND; // 404
           case STATE_CONFLICT -> HttpStatus.CONFLICT; // 409
           case UNPROCESSABLE -> HttpStatus.UNPROCESSABLE_ENTITY; // 422
+          case PRECONDITION_FAILED -> HttpStatus.PRECONDITION_FAILED;
         };
     return problem(status, exception.code(), exception.getMessage());
   }
@@ -134,6 +135,7 @@ public class GlobalErrorHandler extends ResponseEntityExceptionHandler {
       case CONFLICT -> "Conflicts with current state";
       case UNPROCESSABLE_ENTITY -> "Request can never be processed";
       case BAD_REQUEST -> "Invalid request";
+      case PRECONDITION_FAILED -> "Resource has changed";
       default -> "Unexpected error";
     };
   }

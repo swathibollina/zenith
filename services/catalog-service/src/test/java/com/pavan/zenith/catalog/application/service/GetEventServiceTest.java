@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.pavan.zenith.catalog.adapter.out.persistence.InMemoryEventRepository;
 import com.pavan.zenith.catalog.application.port.in.GetEventQuery;
+import com.pavan.zenith.catalog.application.port.in.VersionedEvent;
 import com.pavan.zenith.catalog.domain.exception.EventNotFoundException;
 import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
@@ -23,13 +24,22 @@ class GetEventServiceTest {
   private final GetEventService service = new GetEventService(repository);
 
   @Test
-  void getReturnsTheStoredEvent() {
+  void getReturnsTheStoredEventWithItsVersion() {
     repository.save(draftEvent(ID, "Aurora Nights"));
 
-    Event found = service.get(new GetEventQuery(ID));
+    VersionedEvent found = service.get(new GetEventQuery(ID));
 
-    assertEquals(ID, found.id());
-    assertEquals("Aurora Nights", found.title());
+    assertEquals(ID, found.event().id());
+    assertEquals("Aurora Nights", found.event().title());
+    assertEquals(1L, found.version(), "saved once, so version 1");
+  }
+
+  @Test
+  void versionFollowsTheSaveCount() {
+    repository.save(draftEvent(ID, "Aurora Nights"));
+    repository.save(draftEvent(ID, "Aurora Nights - Final Edition"));
+
+    assertEquals(2L, service.get(new GetEventQuery(ID)).version(), "saved twice, so version 2");
   }
 
   @Test

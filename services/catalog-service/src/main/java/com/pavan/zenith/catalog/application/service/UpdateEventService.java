@@ -5,6 +5,7 @@ import com.pavan.zenith.catalog.application.port.in.UpdateEventUseCase;
 import com.pavan.zenith.catalog.application.port.out.DomainEventPublisher;
 import com.pavan.zenith.catalog.application.port.out.EventRepository;
 import com.pavan.zenith.catalog.domain.exception.EventNotFoundException;
+import com.pavan.zenith.catalog.domain.exception.StaleEventVersionException;
 import com.pavan.zenith.catalog.domain.model.Event;
 import java.time.Clock;
 import java.time.Instant;
@@ -39,6 +40,13 @@ public class UpdateEventService implements UpdateEventUseCase {
         repository
             .findById(command.eventId())
             .orElseThrow(() -> new EventNotFoundException(command.eventId()));
+    // Optimistic concurrency (Task 1.9): the client said which version it
+    // read. If the event was saved again since, refuse - overwriting would
+    // silently destroy that other save. In Task 1.10 the database enforces
+    // this same check itself through a @Version column.
+    if (repository.versionOf(command.eventId()) != command.expectedVersion()) {
+      throw new StaleEventVersionException(command.eventId());
+    }
     event.rename(command.title());
     event.relocate(command.venueZone());
     event.reschedule(command.dates(), Instant.now(clock));

@@ -25,6 +25,7 @@ import com.pavan.zenith.catalog.application.port.in.UpdateEventUseCase;
 import com.pavan.zenith.catalog.domain.exception.EventAlreadyCancelledException;
 import com.pavan.zenith.catalog.domain.exception.EventNotFoundException;
 import com.pavan.zenith.catalog.domain.exception.MissingPriceTierException;
+import com.pavan.zenith.catalog.domain.exception.StaleEventVersionException;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -106,6 +107,7 @@ class EventApiErrorContractTest {
         mockMvc
             .perform(
                 put("/api/events/" + ID)
+                    .header("If-Match", "\"1\"")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
@@ -120,6 +122,65 @@ class EventApiErrorContractTest {
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("EVENT_ALREADY_CANCELLED"))
             .andExpect(jsonPath("$.detail").value("a cancelled event stays cancelled: " + ID));
+
+    assertLeaksNothing(call);
+  }
+
+  @Test
+  void replacingWithAStaleVersionAnswers412InTheStandardShape() throws Exception {
+    doThrow(new StaleEventVersionException(ID)).when(updateEvent).replace(any());
+
+    ResultActions call =
+        mockMvc
+            .perform(
+                put("/api/events/" + ID)
+                    .header("If-Match", "\"1\"")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        """
+                        {
+                          "title": "Aurora Nights - Moved",
+                          "venueTimezone": "Asia/Kolkata",
+                          "startsAt": "2027-04-01T12:00:00Z",
+                          "endsAt": "2027-04-01T15:00:00Z",
+                          "salesStartAt": "2027-01-01T00:00:00Z"
+                        }
+                        """))
+            .andExpect(status().isPreconditionFailed())
+            .andExpect(jsonPath("$.title").value("Resource has changed"))
+            .andExpect(jsonPath("$.code").value("EVENT_VERSION_STALE"))
+            .andExpect(
+                jsonPath("$.detail")
+                    .value(
+                        "event " + ID + " was changed after you read it; GET it again and retry"))
+            .andExpect(jsonPath("$.traceId").exists());
+
+    assertLeaksNothing(call);
+  }
+
+  @Test
+  void replacingWithoutIfMatchAnswers400WithAHelpfulSentence() throws Exception {
+    ResultActions call =
+        mockMvc
+            .perform(
+                put("/api/events/" + ID)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        """
+                        {
+                          "title": "Aurora Nights - Moved",
+                          "venueTimezone": "Asia/Kolkata",
+                          "startsAt": "2027-04-01T12:00:00Z",
+                          "endsAt": "2027-04-01T15:00:00Z",
+                          "salesStartAt": "2027-01-01T00:00:00Z"
+                        }
+                        """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+            .andExpect(
+                jsonPath("$.detail")
+                    .value(
+                        "If-Match header is required: GET the event, read its ETag, send that value back"));
 
     assertLeaksNothing(call);
   }
@@ -251,7 +312,7 @@ class EventApiErrorContractTest {
     assertLeaksNothing(call);
   }
 
-  // The tripwire, run against every error path above.
+  // Step 4's tripwire, run against every error path above.
   private static void assertLeaksNothing(final ResultActions call) throws Exception {
     String body = call.andReturn().getResponse().getContentAsString();
     for (String banned : NEVER_IN_A_RESPONSE) {

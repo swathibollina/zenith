@@ -92,6 +92,22 @@ class GlobalErrorHandlerTest {
     }
   }
 
+  private static final class SeatMapChanged extends DomainException {
+    SeatMapChanged() {
+      super("the seat map was changed after you read it; fetch it again and retry");
+    }
+
+    @Override
+    public String code() {
+      return "SEAT_MAP_CHANGED";
+    }
+
+    @Override
+    public ProblemKind kind() {
+      return ProblemKind.PRECONDITION_FAILED;
+    }
+  }
+
   @Test
   void notFoundKindBecomes404WithTheExceptionsOwnCode() {
     ProblemDetail body = handler.handleDomainRule(new SeatNotFound());
@@ -120,6 +136,17 @@ class GlobalErrorHandlerTest {
     assertEquals(422, body.getStatus());
     assertEquals("Request can never be processed", body.getTitle());
     assertEquals("SEAT_NUMBER_NEGATIVE", body.getProperties().get("code"));
+  }
+
+  @Test
+  void preconditionFailedKindBecomes412() {
+    ProblemDetail body = handler.handleDomainRule(new SeatMapChanged());
+
+    assertEquals(412, body.getStatus());
+    assertEquals("Resource has changed", body.getTitle());
+    assertEquals(
+        "the seat map was changed after you read it; fetch it again and retry", body.getDetail());
+    assertEquals("SEAT_MAP_CHANGED", body.getProperties().get("code"));
   }
 
   @Test

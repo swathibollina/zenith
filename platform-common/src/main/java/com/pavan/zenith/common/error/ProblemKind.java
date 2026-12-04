@@ -13,10 +13,14 @@ package com.pavan.zenith.common.error;
  *   <li>{@link #UNPROCESSABLE} - the request can never succeed no matter what state the resource is
  *       in. Retrying is pointless. HTTP 422. (No catalog rule needs this yet; the slot is reserved
  *       so the next service does not invent its own.)
+ *   <li>{@link #PRECONDITION_FAILED} - the request said "apply this only if the resource is still
+ *       at the version I read", and it no longer is. Read the fresh state and retry. HTTP 412 (Task
+ *       1.9: optimistic concurrency via the If-Match header).
  * </ul>
  */
 public enum ProblemKind {
   NOT_FOUND,
   STATE_CONFLICT,
-  UNPROCESSABLE
+  UNPROCESSABLE,
+  PRECONDITION_FAILED
 }
