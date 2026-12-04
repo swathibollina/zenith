@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.pavan.zenith.catalog.adapter.out.persistence.InMemoryEventRepository;
 import com.pavan.zenith.catalog.application.port.in.UpdateEventCommand;
@@ -13,6 +14,7 @@ import com.pavan.zenith.catalog.application.port.out.DomainEventPublisher;
 import com.pavan.zenith.catalog.domain.event.EventRescheduled;
 import com.pavan.zenith.catalog.domain.exception.EventAlreadyCancelledException;
 import com.pavan.zenith.catalog.domain.exception.EventNotFoundException;
+import com.pavan.zenith.catalog.domain.exception.StaleEventVersionException;
 import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
 import com.pavan.zenith.catalog.domain.model.Reason;
@@ -42,7 +44,7 @@ class UpdateEventServiceTest {
   void replaceChangesEveryEditableField() {
     repository.save(draft(ID));
 
-    service.replace(fullReplacement(ID));
+    service.replace(fullReplacement(ID, 1));
 
     Event updated = repository.findById(ID).orElseThrow();
     assertEquals("Aurora Nights (Rescheduled)", updated.title());
@@ -56,7 +58,7 @@ class UpdateEventServiceTest {
   void replaceEmitsARescheduledFactStampedWithTheFrozenMoment() {
     repository.save(draft(ID));
 
-    service.replace(fullReplacement(ID));
+    service.replace(fullReplacement(ID, 1));
 
     ArgumentCaptor<List<Object>> captor = ArgumentCaptor.captor();
     verify(publisher).publish(captor.capture());
@@ -69,8 +71,10 @@ class UpdateEventServiceTest {
   void replacingTwiceWithTheSameCommandLeavesOnlyOneFact() {
     repository.save(draft(ID));
 
-    service.replace(fullReplacement(ID));
-    service.replace(fullReplacement(ID));
+    service.replace(fullReplacement(ID, 1));
+    // The first replace saved, so the version is now 2 - a real client
+    // would GET again, see ETag "2", and send that in If-Match.
+    service.replace(fullReplacement(ID, 2));
 
     // Two calls, two publishes - but the second carries NO fact, because the
     // second "move" went nowhere. Same end state, no duplicate trace: that
@@ -87,13 +91,26 @@ class UpdateEventServiceTest {
     cancelled.cancel(new Reason("venue flooded"));
     repository.save(cancelled);
 
-    assertThrows(EventAlreadyCancelledException.class, () -> service.replace(fullReplacement(ID)));
+    assertThrows(
+        EventAlreadyCancelledException.class, () -> service.replace(fullReplacement(ID, 1)));
     assertEquals(1, repository.versionOf(ID));
   }
 
   @Test
+  void replaceWithAStaleVersionIsRefusedAndChangesNothing() {
+    repository.save(draft(ID)); // saved once: current version is 1
+
+    // The client claims it read version 5 - it did not; refuse.
+    assertThrows(StaleEventVersionException.class, () -> service.replace(fullReplacement(ID, 5)));
+
+    assertEquals("Aurora Nights", repository.findById(ID).orElseThrow().title());
+    assertEquals(1, repository.versionOf(ID));
+    verifyNoInteractions(publisher);
+  }
+
+  @Test
   void replaceOfAnUnknownEventThrows() {
-    assertThrows(EventNotFoundException.class, () -> service.replace(fullReplacement(ID)));
+    assertThrows(EventNotFoundException.class, () -> service.replace(fullReplacement(ID, 1)));
   }
 
   private static Event draft(final UUID id) {
@@ -105,9 +122,10 @@ class UpdateEventServiceTest {
         Instant.parse("2027-01-01T00:00:00Z"));
   }
 
-  private static UpdateEventCommand fullReplacement(final UUID id) {
+  private static UpdateEventCommand fullReplacement(final UUID id, final long expectedVersion) {
     return new UpdateEventCommand(
         id,
+        expectedVersion,
         "Aurora Nights (Rescheduled)",
         ZoneId.of("Europe/London"),
         new DateRange(Instant.parse("2027-06-01T18:00:00Z"), Instant.parse("2027-06-01T21:00:00Z")),

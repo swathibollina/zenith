@@ -2,6 +2,7 @@ package com.pavan.zenith.catalog.application.service;
 
 import com.pavan.zenith.catalog.application.port.in.GetEventQuery;
 import com.pavan.zenith.catalog.application.port.in.GetEventUseCase;
+import com.pavan.zenith.catalog.application.port.in.VersionedEvent;
 import com.pavan.zenith.catalog.application.port.out.EventRepository;
 import com.pavan.zenith.catalog.domain.exception.EventNotFoundException;
 import com.pavan.zenith.catalog.domain.model.Event;
@@ -24,9 +25,11 @@ public class GetEventService implements GetEventUseCase {
   // to refuse accidental writes inside this boundary.
   @Override
   @Transactional(readOnly = true)
-  public Event get(final GetEventQuery query) {
-    return repository
-        .findById(query.eventId())
-        .orElseThrow(() -> new EventNotFoundException(query.eventId()));
+  public VersionedEvent get(final GetEventQuery query) {
+    final Event event =
+        repository
+            .findById(query.eventId())
+            .orElseThrow(() -> new EventNotFoundException(query.eventId()));
+    return new VersionedEvent(event, repository.versionOf(query.eventId()));
   }
 }

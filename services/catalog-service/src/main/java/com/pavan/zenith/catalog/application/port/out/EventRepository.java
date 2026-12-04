@@ -1,8 +1,8 @@
 package com.pavan.zenith.catalog.application.port.out;
 
+import com.pavan.zenith.catalog.application.port.in.EventPage;
 import com.pavan.zenith.catalog.application.port.in.SearchEventsCriteria;
 import com.pavan.zenith.catalog.domain.model.Event;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,8 +20,16 @@ public interface EventRepository {
   // Create and Publish need to store the current state.
   void save(Event event);
 
+  // How many times this event has been saved. On the port since Task 1.9:
+  // the Get use case hands it to the web layer as the ETag fingerprint. In
+  // Task 1.10 this becomes a @Version column the database guards itself.
+  long versionOf(UUID id);
+
   // Search needs exactly the filters the use case offers, nothing more.
   // No findAll, no saveAll: a port shaped by what JPA happens to offer
-  // would be pointing the wrong way.
-  List<Event> search(SearchEventsCriteria criteria);
+  // would be pointing the wrong way. Paging mechanics (sort by (startsAt,
+  // id), seek past the cursor, know whether more rows remain) are storage
+  // work, so each adapter implements them - the fake with streams today,
+  // Postgres with an indexed seek query in Task 1.10.
+  EventPage search(SearchEventsCriteria criteria);
 }

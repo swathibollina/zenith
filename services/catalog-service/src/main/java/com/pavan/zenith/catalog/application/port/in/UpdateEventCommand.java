@@ -9,11 +9,19 @@ import java.util.UUID;
 // COMPLETE new desired state. Nothing is optional - that is what makes it a
 // full replacement rather than a tweak.
 public record UpdateEventCommand(
-    UUID eventId, String title, ZoneId venueZone, DateRange dates, Instant salesStart) {
+    UUID eventId,
+    long expectedVersion,
+    String title,
+    ZoneId venueZone,
+    DateRange dates,
+    Instant salesStart) {
 
   public UpdateEventCommand {
     if (eventId == null) {
       throw new IllegalArgumentException("eventId must not be null");
+    }
+    if (expectedVersion < 1) {
+      throw new IllegalArgumentException("expectedVersion must be at least 1");
     }
     if (title == null || title.isBlank()) {
       throw new IllegalArgumentException("title must not be blank");

@@ -1,0 +1,658 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Zenith Catalog API",
+        "description": "Live-event catalog: create events, publish them, browse them page by page. Every error is application/problem+json with a stable `code` field and a `traceId` (see docs/error-codes.md in the repository).",
+        "version": "v1"
+    },
+    "servers": [
+        {
+            "url": "http://localhost:8080",
+            "description": "Generated server url"
+        }
+    ],
+    "tags": [
+        {
+            "name": "Events",
+            "description": "Create, find, publish, edit and cancel live events"
+        }
+    ],
+    "paths": {
+        "/api/events/{id}": {
+            "get": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Fetch one event",
+                "description": "Every 200 reply carries an ETag header: the event's version in quotes, like \"3\". Send it back in If-None-Match to skip the body while nothing has changed.",
+                "operationId": "get",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "If-None-Match",
+                        "in": "header",
+                        "description": "The ETag from an earlier fetch; if still current, the answer is 304, no body",
+                        "example": "3"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The event, plus its current fingerprint",
+                        "headers": {
+                            "ETag": {
+                                "description": "Version fingerprint, quotes included",
+                                "style": "simple",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "\"3\""
+                                }
+                            }
+                        },
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventResponse"
+                                }
+                            }
+                        }
+                    },
+                    "304": {
+                        "description": "Unchanged since the version named in If-None-Match; the body is empty"
+                    },
+                    "404": {
+                        "description": "No event has this id",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Replace the whole event",
+                "description": "Optimistic locking: If-Match must carry the ETag you read. If someone saved after your read, the answer is 412 and nothing is overwritten - GET the fresh event and redo your edit on top of it.",
+                "operationId": "replace",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "If-Match",
+                        "in": "header",
+                        "description": "The ETag from your GET, quotes included",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "3"
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateEventRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Replaced; the version moved up by one"
+                    },
+                    "400": {
+                        "description": "Missing or unreadable If-Match, or a body field is invalid",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No event has this id",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A cancelled event stays cancelled",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    },
+                    "412": {
+                        "description": "The event was saved after you read it; your version is stale",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Cancel an event",
+                "description": "Cancel, never erase - sold tickets are history that must survive. Cancelling an already-cancelled event answers 204 again: the asked-for state is already true.",
+                "operationId": "cancel",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "reason",
+                        "in": "query",
+                        "description": "Why the event is cancelled; recorded with the cancellation",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "venue flooded"
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Cancelled (or already was)"
+                    },
+                    "404": {
+                        "description": "No event has this id",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Change some fields of an event",
+                "description": "JSON Merge Patch: send only the fields you want changed; omitted fields keep their value. The two dates travel as a pair - send both or neither.",
+                "operationId": "patch",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/merge-patch+json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchEventRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Changed; nothing to say"
+                    },
+                    "400": {
+                        "description": "A sent field is blank or unreadable, or one date arrived without the other",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No event has this id",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A cancelled event stays cancelled",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/events": {
+            "get": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "List events, one page at a time",
+                "description": "Walk the list by echoing nextCursor: no cursor means the first page, and a page without nextCursor is the last one. Rows are ordered by start time (id breaks ties), so pages never repeat or skip a row, even while new events arrive.",
+                "operationId": "search",
+                "parameters": [
+                    {
+                        "name": "titleContains",
+                        "in": "query",
+                        "description": "Only events whose title contains this text, any letter case",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "aurora"
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Only events in this state: DRAFT, PUBLISHED or CANCELLED",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "PUBLISHED"
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "The nextCursor from the previous page, echoed back unchanged. Opaque: never build or edit one",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Page size, 1 to 100. Missing means 20; above 100 is quietly capped",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32"
+                        },
+                        "example": 20
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "One page of events",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventPageResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Unknown status name, a limit under 1, or a cursor we never issued",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Create a new event",
+                "description": "The event starts life as a DRAFT. The reply has no body; the Location header holds the address of the new event - GET it to see the stored state.",
+                "operationId": "create",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateEventRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created; the Location header points at the new event"
+                    },
+                    "400": {
+                        "description": "A field is missing, blank, in the past, or the dates are in the wrong order",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/events/{id}/publish": {
+            "post": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Publish a draft event",
+                "description": "Puts the event on sale. Needs at least one price tier and a sales start that has not already passed; a cancelled or already-published event is refused.",
+                "operationId": "publish",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Published; nothing to say"
+                    },
+                    "404": {
+                        "description": "No event has this id",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The event's current state forbids publishing; the body's code says why",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetail"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "UpdateEventRequest": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Name shown to buyers",
+                        "example": "Aurora Nights - Final Edition",
+                        "minLength": 1
+                    },
+                    "venueTimezone": {
+                        "type": "string",
+                        "description": "IANA timezone of the venue",
+                        "example": "Asia/Kolkata",
+                        "minLength": 1
+                    },
+                    "startsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the show starts, UTC",
+                        "example": "2027-04-01T12:00:00Z"
+                    },
+                    "endsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the show ends, UTC; must be after startsAt",
+                        "example": "2027-04-01T15:00:00Z"
+                    },
+                    "salesStartAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When tickets go on sale, UTC",
+                        "example": "2027-01-01T00:00:00Z"
+                    }
+                },
+                "required": [
+                    "endsAt",
+                    "salesStartAt",
+                    "startsAt",
+                    "title",
+                    "venueTimezone"
+                ]
+            },
+            "ProblemDetail": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "instance": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "properties": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "CreateEventRequest": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Name shown to buyers",
+                        "example": "Aurora Nights",
+                        "minLength": 1
+                    },
+                    "venueTimezone": {
+                        "type": "string",
+                        "description": "IANA timezone of the venue",
+                        "example": "Asia/Kolkata",
+                        "minLength": 1
+                    },
+                    "startsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the show starts, UTC",
+                        "example": "2027-03-01T12:00:00Z"
+                    },
+                    "endsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the show ends, UTC; must be after startsAt",
+                        "example": "2027-03-01T15:00:00Z"
+                    },
+                    "salesStartAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When tickets go on sale, UTC",
+                        "example": "2027-01-01T00:00:00Z"
+                    }
+                },
+                "required": [
+                    "endsAt",
+                    "salesStartAt",
+                    "startsAt",
+                    "title",
+                    "venueTimezone"
+                ]
+            },
+            "PatchEventRequest": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "New name; omit to keep the current one",
+                        "example": "Aurora Nights - Encore"
+                    },
+                    "venueTimezone": {
+                        "type": "string",
+                        "description": "New venue timezone; omit to keep",
+                        "example": "Asia/Kolkata"
+                    },
+                    "startsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "New start, UTC; only together with endsAt",
+                        "example": "2027-05-01T12:00:00Z"
+                    },
+                    "endsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "New end, UTC; only together with startsAt",
+                        "example": "2027-05-01T15:00:00Z"
+                    },
+                    "salesStartAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "New sales start, UTC; omit to keep",
+                        "example": "2027-02-01T00:00:00Z"
+                    }
+                }
+            },
+            "EventPageResponse": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "description": "The events on this page, oldest start time first",
+                        "items": {
+                            "$ref": "#/components/schemas/EventResponse"
+                        }
+                    },
+                    "nextCursor": {
+                        "type": "string",
+                        "description": "Opaque marker for the next page; echo it back in ?cursor=. Absent on the last page"
+                    }
+                }
+            },
+            "EventResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The event's address-part: /api/events/{id}"
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Aurora Nights"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "DRAFT, PUBLISHED or CANCELLED",
+                        "example": "PUBLISHED"
+                    },
+                    "venueTimezone": {
+                        "type": "string",
+                        "example": "Asia/Kolkata"
+                    },
+                    "startsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2027-03-01T12:00:00Z"
+                    },
+                    "endsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2027-03-01T15:00:00Z"
+                    },
+                    "salesStartAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2027-01-01T00:00:00Z"
+                    },
+                    "tiers": {
+                        "type": "array",
+                        "description": "Price tiers, empty while none are defined",
+                        "items": {
+                            "$ref": "#/components/schemas/PriceTierResponse"
+                        }
+                    }
+                }
+            },
+            "PriceTierResponse": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "Tier name, unique within the event",
+                        "example": "GOLD"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Price per ticket",
+                        "example": 149.5
+                    },
+                    "currency": {
+                        "type": "string",
+                        "description": "ISO 4217 currency",
+                        "example": "INR"
+                    }
+                }
+            }
+        }
+    }
+}
