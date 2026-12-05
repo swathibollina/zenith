@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: catalog-service
+  datasource:
+    # The database's address: this laptop, port 5432, database "app" - the
+    # door `make up profile=core` opens. Credentials: the username is not a
+    # secret; the password is read from an environment variable first, and
+    # the value after the colon is only the local-dev fallback - deliberately
+    # the same fake value as deploy/compose/.env, which never enters git.
+    url: jdbc:postgresql://localhost:5432/app
+    username: postgres
+    password: ${POSTGRES_PASSWORD:dev}
+  # Flyway needs no settings here: with flyway-core on the classpath, Spring
+  # Boot runs it against the datasource above at every startup, reading the
+  # numbered files from src/main/resources/db/migration.
+  jpa:
+    hibernate:
+      # Hibernate only CHECKS that entities and schema agree at startup,
+      # failing loudly on any mismatch; it never touches the tables itself,
+      # because Flyway owns the schema. (The dangerous value here is
+      # "update": silent guessing, no history, no reviews.)
+      # ddl-auto is Hibernate's "what may I do to the schema at startup" 
+      # setting: update would let it silently alter your tables to match 
+      # the classes — no history, no review, and it can never safely 
+      # rename or drop anything. validate makes it a checker only: 
+      # entities and migration must agree or the service refuses to 
+      # start. Flyway runs the migrations and makes changes to the schema.
+      # Hibernate with ddl-auto: validate will just check if the entity 
+      # classes match the schema. It just acts like a checker.
+      ddl-auto: validate
+      # A lazy field touched after the transaction has ended must throw in the
+      # right layer, not silently fire one more query from the controller.
+      # open-in-view is a Spring default that quietly keeps the database 
+      # session open all the way through writing the HTTP response — so a 
+      # LAZY field touched in a controller works, by firing a hidden query 
+      # from the wrong layer. With false, that mistake throws immediately 
+      # where it happens, which is how you want to find it.
+      open-in-view: false

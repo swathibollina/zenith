@@ -72,3 +72,18 @@ each at its proper depth (command guard, value object, aggregate).
 
 One-line answer to say out loud: the edge is a courtesy you can bypass; the
 domain guard is the guarantee you cannot.
+
+## 2026-12-05 - Why UUIDv7 for primary keys, not UUIDv4 (Task 1.10, Step 2)
+
+Question asked: why do random UUIDv4 primary keys hurt B-tree inserts, and
+how does UUIDv7 avoid it?
+
+- Postgres stores the primary-key index as a B-tree: every key kept in
+  sorted order, packed into fixed-size 8 KB pages.
+- A new key is filed where it SORTS, not where there is room.
+- UUIDv4 keys are pure randomness, so a batch of inserts sorts into that
+  many different places: many pages read, dirtied, split, written back.
+- UUIDv7 keys start with the birth time in milliseconds, so keys born
+  together sort together: the same batch lands on the last few pages.
+- Prediction for Phase 3 to verify by measurement: bulk inserts with v7
+  keys are faster and leave a less fragmented (smaller) index than v4.

@@ -5,6 +5,7 @@ import com.pavan.zenith.catalog.application.port.in.CreateEventUseCase;
 import com.pavan.zenith.catalog.application.port.out.DomainEventPublisher;
 import com.pavan.zenith.catalog.application.port.out.EventRepository;
 import com.pavan.zenith.catalog.domain.model.Event;
+import com.pavan.zenith.common.ids.UuidV7;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,7 +35,9 @@ public class CreateEventService implements CreateEventUseCase {
   public UUID create(final CreateEventCommand command) {
     Event event =
         Event.draft(
-            UUID.randomUUID(),
+            // UUIDv7, not randomUUID() (v4): time-ordered keys insert next
+            // to each other in the primary-key B-tree (Task 1.10, Step 2).
+            UuidV7.newId(),
             command.title(),
             command.venueZone(),
             command.dates(),
