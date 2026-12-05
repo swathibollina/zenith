@@ -4,12 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.pavan.zenith.catalog.EventFixtures;
 import com.pavan.zenith.catalog.application.port.in.EventPage;
 import com.pavan.zenith.catalog.application.port.in.SearchEventsCriteria;
-import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,12 +19,7 @@ import org.junit.jupiter.api.Test;
 class InMemoryEventRepositoryTest {
 
   private static Event draftEvent(final String title) {
-    return Event.draft(
-        UUID.randomUUID(),
-        title,
-        ZoneId.of("Asia/Kolkata"),
-        new DateRange(Instant.parse("2027-03-01T12:00:00Z"), Instant.parse("2027-03-01T15:00:00Z")),
-        Instant.parse("2027-01-01T00:00:00Z"));
+    return EventFixtures.anUnpublishedEvent().title(title).build();
   }
 
   @Test
@@ -112,19 +106,15 @@ class InMemoryEventRepositoryTest {
     InMemoryEventRepository repository = new InMemoryEventRepository();
     Instant sameMoment = Instant.parse("2027-04-01T18:00:00Z");
     Event first =
-        Event.draft(
-            UUID.fromString("00000000-0000-0000-0000-000000000001"),
-            "Twin Alpha",
-            ZoneId.of("Asia/Kolkata"),
-            new DateRange(sameMoment, sameMoment.plusSeconds(3600)),
-            Instant.parse("2027-01-01T00:00:00Z"));
+        EventFixtures.anUnpublishedEventStartingAt(sameMoment)
+            .id(UUID.fromString("00000000-0000-0000-0000-000000000001"))
+            .title("Twin Alpha")
+            .build();
     Event second =
-        Event.draft(
-            UUID.fromString("00000000-0000-0000-0000-000000000002"),
-            "Twin Beta",
-            ZoneId.of("Asia/Kolkata"),
-            new DateRange(sameMoment, sameMoment.plusSeconds(3600)),
-            Instant.parse("2027-01-01T00:00:00Z"));
+        EventFixtures.anUnpublishedEventStartingAt(sameMoment)
+            .id(UUID.fromString("00000000-0000-0000-0000-000000000002"))
+            .title("Twin Beta")
+            .build();
     repository.save(second);
     repository.save(first);
 
@@ -138,12 +128,7 @@ class InMemoryEventRepositoryTest {
   }
 
   private static Event eventStartingAt(final String title, final Instant startsAt) {
-    return Event.draft(
-        UUID.randomUUID(),
-        title,
-        ZoneId.of("Asia/Kolkata"),
-        new DateRange(startsAt, startsAt.plusSeconds(3 * 3600)),
-        Instant.parse("2027-01-01T00:00:00Z"));
+    return EventFixtures.anUnpublishedEventStartingAt(startsAt).title(title).build();
   }
 
   private static List<String> titlesOf(final EventPage page) {

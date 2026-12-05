@@ -7,23 +7,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.pavan.zenith.catalog.EventFixtures;
 import com.pavan.zenith.catalog.adapter.out.persistence.InMemoryEventRepository;
 import com.pavan.zenith.catalog.application.port.in.PublishEventCommand;
 import com.pavan.zenith.catalog.application.port.out.DomainEventPublisher;
 import com.pavan.zenith.catalog.domain.event.EventPublished;
 import com.pavan.zenith.catalog.domain.exception.EventNotFoundException;
 import com.pavan.zenith.catalog.domain.exception.MissingPriceTierException;
-import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
-import com.pavan.zenith.catalog.domain.model.PriceTier;
-import com.pavan.zenith.catalog.domain.model.TierCode;
-import com.pavan.zenith.common.values.Money;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -87,21 +81,13 @@ class PublishEventServiceTest {
   }
 
   private static Event publishableDraft(final UUID id) {
-    Event event = draftWithoutTiers(id);
-    event.addPriceTier(
-        new PriceTier(new TierCode("GOLD"), new Money(new BigDecimal("1500.00"), "INR")),
-        FROZEN_NOW);
-    event.pullDomainEvents(); // drain the setup fact; tests watch only what publish records
-    return event;
+    return EventFixtures.aPublishableDraftAround(FROZEN_NOW)
+        .id(id)
+        .addTier(EventFixtures.premium())
+        .build();
   }
 
   private static Event draftWithoutTiers(final UUID id) {
-    Instant showStart = FROZEN_NOW.plus(30, ChronoUnit.DAYS);
-    return Event.draft(
-        id,
-        "Aurora Nights",
-        ZoneId.of("Asia/Kolkata"),
-        new DateRange(showStart, showStart.plus(3, ChronoUnit.HOURS)),
-        FROZEN_NOW.plus(7, ChronoUnit.DAYS));
+    return EventFixtures.aPublishableDraftAround(FROZEN_NOW).id(id).build();
   }
 }

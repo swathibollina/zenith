@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.pavan.zenith.catalog.EventFixtures;
 import com.pavan.zenith.catalog.application.port.in.CancelEventCommand;
 import com.pavan.zenith.catalog.application.port.in.CancelEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.CreateEventCommand;
@@ -33,14 +34,8 @@ import com.pavan.zenith.catalog.application.port.in.SearchEventsQuery;
 import com.pavan.zenith.catalog.application.port.in.UpdateEventCommand;
 import com.pavan.zenith.catalog.application.port.in.UpdateEventUseCase;
 import com.pavan.zenith.catalog.application.port.in.VersionedEvent;
-import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
-import com.pavan.zenith.catalog.domain.model.PriceTier;
-import com.pavan.zenith.catalog.domain.model.TierCode;
-import com.pavan.zenith.common.values.Money;
-import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -330,16 +325,6 @@ class EventControllerTest {
   // A fully populated domain event for the query tests. The real mapper
   // (imported above) turns it into JSON, so jsonPath asserts the true shape.
   private static Event aPublishedEvent() {
-    return Event.builder()
-        .id(ID)
-        .title("Aurora Nights")
-        .venueZone(ZoneId.of("Asia/Kolkata"))
-        .dates(
-            new DateRange(
-                Instant.parse("2027-03-01T12:00:00Z"), Instant.parse("2027-03-01T15:00:00Z")))
-        .salesStart(Instant.parse("2027-01-01T00:00:00Z"))
-        .status(Event.Status.PUBLISHED)
-        .addTier(new PriceTier(new TierCode("GOLD"), new Money(new BigDecimal("1500.00"), "INR")))
-        .build();
+    return EventFixtures.aPublishedEvent().id(ID).build();
   }
 }

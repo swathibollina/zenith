@@ -18,6 +18,25 @@
             <groupId>com.tngtech.archunit</groupId>
             <artifactId>archunit-junit5</artifactId>
         </dependency>
+        <!-- (Task 1.11) Testcontainers: starts real Docker containers from
+             inside tests. This artifact is the Postgres-specific module
+             (PostgreSQLContainer) and brings the core library with it.
+             Version comes from the Testcontainers BOM. Deliberately NOT
+             adding testcontainers-junit-jupiter - its @Testcontainers and
+             @Container annotations stop the container per test class, which
+             silently defeats reuse; we manage the lifecycle ourselves. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+        </dependency>
+        <!-- @SpringBootTest, @DynamicPropertySource and friends, used by the
+             integration-test base class every service extends. Compile scope
+             on purpose: for THIS module these are the product, not test
+             helpers - services consume this module at test scope. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+        </dependency>
     </dependencies>
 
 </project>
