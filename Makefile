@@ -51,8 +51,18 @@ test: ## run the Java tests
 fmt: ## format the code
 	mvn spotless:apply
 
-smoke: ## end-to-end smoke test against the running stack
-	@echo "placeholder: real in Task 1.11 - the Testcontainers harness"
+# The project's heartbeat (Task 1.11): one test walks the golden path -
+# create an event, publish it, read it back - over real HTTP against real
+# Postgres. Needs only Docker running; Testcontainers brings its own
+# database, so the compose stack may be up, down, or absent.
+#   -pl ... -am   build the service AND the platform modules it depends on
+#                 from source, so a stale installed jar can never lie to us
+#   -Dtest=...    run exactly the golden-path test
+#   failIfNoSpecifiedTests=false   upstream modules have no test by that
+#                 name; without this flag Maven would call that an error
+smoke: ## the heartbeat: create -> publish -> read back, real HTTP to real Postgres
+	mvn -q -pl services/catalog-service -am test -Dtest=GoldenPathSmokeTest -Dsurefire.failIfNoSpecifiedTests=false
+	@echo "smoke: GREEN - created, published and read back over real HTTP"
 
 seed: ## load demo data (will take scale=small|full from Task 3.1 on)
 	@echo "placeholder: real in Task 3.1 - realistic data volume and a measured baseline"

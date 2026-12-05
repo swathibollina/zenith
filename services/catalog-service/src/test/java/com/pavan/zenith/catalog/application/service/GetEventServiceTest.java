@@ -3,14 +3,12 @@ package com.pavan.zenith.catalog.application.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.pavan.zenith.catalog.EventFixtures;
 import com.pavan.zenith.catalog.adapter.out.persistence.InMemoryEventRepository;
 import com.pavan.zenith.catalog.application.port.in.GetEventQuery;
 import com.pavan.zenith.catalog.application.port.in.VersionedEvent;
 import com.pavan.zenith.catalog.domain.exception.EventNotFoundException;
-import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -48,11 +46,6 @@ class GetEventServiceTest {
   }
 
   private static Event draftEvent(final UUID id, final String title) {
-    return Event.draft(
-        id,
-        title,
-        ZoneId.of("Asia/Kolkata"),
-        new DateRange(Instant.parse("2027-03-01T12:00:00Z"), Instant.parse("2027-03-01T15:00:00Z")),
-        Instant.parse("2027-01-01T00:00:00Z"));
+    return EventFixtures.anUnpublishedEvent().id(id).title(title).build();
   }
 }

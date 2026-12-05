@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.pavan.zenith.catalog.EventFixtures;
 import com.pavan.zenith.catalog.adapter.in.web.dto.CreateEventRequest;
 import com.pavan.zenith.catalog.adapter.in.web.dto.EventResponse;
 import com.pavan.zenith.catalog.adapter.in.web.dto.PatchEventRequest;
@@ -13,11 +14,7 @@ import com.pavan.zenith.catalog.application.port.in.CancelEventCommand;
 import com.pavan.zenith.catalog.application.port.in.CreateEventCommand;
 import com.pavan.zenith.catalog.application.port.in.PatchEventCommand;
 import com.pavan.zenith.catalog.application.port.in.UpdateEventCommand;
-import com.pavan.zenith.catalog.domain.model.DateRange;
 import com.pavan.zenith.catalog.domain.model.Event;
-import com.pavan.zenith.catalog.domain.model.PriceTier;
-import com.pavan.zenith.catalog.domain.model.TierCode;
-import com.pavan.zenith.common.values.Money;
 import com.pavan.zenith.common.web.error.InvalidRequestException;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -37,17 +34,8 @@ class EventWebMapperTest {
   @Test
   void everyEventFieldReachesTheResponse() {
     Event event =
-        Event.builder()
+        EventFixtures.aPublishedEvent()
             .id(UUID.fromString("7e57d004-2b97-0e7a-b45f-5387367791cd"))
-            .title("Aurora Nights")
-            .venueZone(ZoneId.of("Asia/Kolkata"))
-            .dates(
-                new DateRange(
-                    Instant.parse("2027-03-01T12:00:00Z"), Instant.parse("2027-03-01T15:00:00Z")))
-            .salesStart(Instant.parse("2027-01-01T00:00:00Z"))
-            .status(Event.Status.PUBLISHED)
-            .addTier(
-                new PriceTier(new TierCode("GOLD"), new Money(new BigDecimal("1500.00"), "INR")))
             .build();
 
     EventResponse response = mapper.toResponse(event);

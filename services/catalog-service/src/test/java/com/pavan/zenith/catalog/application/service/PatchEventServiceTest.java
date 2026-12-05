@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.pavan.zenith.catalog.EventFixtures;
 import com.pavan.zenith.catalog.adapter.out.persistence.InMemoryEventRepository;
 import com.pavan.zenith.catalog.application.port.in.PatchEventCommand;
 import com.pavan.zenith.catalog.application.port.out.DomainEventPublisher;
@@ -81,11 +82,6 @@ class PatchEventServiceTest {
   }
 
   private static Event draft(final UUID id) {
-    return Event.draft(
-        id,
-        "Aurora Nights",
-        ZoneId.of("Asia/Kolkata"),
-        new DateRange(Instant.parse("2027-03-01T12:00:00Z"), Instant.parse("2027-03-01T15:00:00Z")),
-        Instant.parse("2027-01-01T00:00:00Z"));
+    return EventFixtures.anUnpublishedEvent().id(id).build();
   }
 }

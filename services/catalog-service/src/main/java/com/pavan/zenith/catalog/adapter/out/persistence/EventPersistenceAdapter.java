@@ -51,20 +51,25 @@ public class EventPersistenceAdapter implements EventRepository {
     this.jpa = jpa;
   }
 
-  // Look up one event by id.
+  // Look up one event by id, tiers loaded in the same query (fetch join), so
+  // the result is complete on arrival whether or not the caller holds a
+  // transaction open.
   //
-  // jpa.findById returns Optional<EventEntity> - a box that either holds the
-  // row or is empty. ".map(EventPersistenceAdapter::toDomain)" means: IF the
-  // box holds a row, convert it to a domain Event; if it is empty, stay
+  // History: this used to be jpa.findById(id) with the tiers left LAZY. It
+  // worked - but only because every caller happened to wrap the call in
+  // @Transactional, keeping a session open while toDomain touched the tiers.
+  // The first integration test called the port directly, without one, and
+  // got LazyInitializationException ("no session"). The port's promise must
+  // not depend on who is calling, so the adapter now loads everything itself.
+  //
+  // findByIdWithTiers returns Optional<EventEntity> - a box that either holds
+  // the row or is empty. ".map(EventPersistenceAdapter::toDomain)" means: IF
+  // the box holds a row, convert it to a domain Event; if it is empty, stay
   // empty. (The :: form is only a shorter spelling of
   // ".map(entity -> toDomain(entity))".)
-  //
-  // toDomain touches entity.getTiers(), which is loaded LAZY - so reading one
-  // event costs one extra small query for its tiers. Fine for a single
-  // event; the search path below loads tiers for a whole page in one query.
   @Override
   public Optional<Event> findById(final UUID id) {
-    return jpa.findById(id).map(EventPersistenceAdapter::toDomain);
+    return jpa.findByIdWithTiers(id).map(EventPersistenceAdapter::toDomain);
   }
 
   // Store the current state of an event - insert OR update, the caller never
@@ -81,8 +86,11 @@ public class EventPersistenceAdapter implements EventRepository {
   // row per tier (the cascade on the tiers list carries the children along).
   @Override
   public void save(final Event event) {
+    // Loaded WITH tiers (fetch join): syncTiers below compares the existing
+    // tier rows, so they must arrive already loaded - same no-session story
+    // as findById above.
     final EventEntity entity =
-        jpa.findById(event.id()).orElseGet(() -> new EventEntity(event.id()));
+        jpa.findByIdWithTiers(event.id()).orElseGet(() -> new EventEntity(event.id()));
     copyScalars(event, entity);
     syncTiers(event, entity);
     jpa.save(entity);

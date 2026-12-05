@@ -3,6 +3,7 @@ package com.pavan.zenith.catalog.adapter.out.persistence;
 import com.pavan.zenith.catalog.adapter.out.persistence.entity.EventEntity;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -53,6 +54,24 @@ import org.springframework.data.repository.query.Param;
 //          tiers, with NO row limit - which is what makes the join safe.
 // ============================================================================
 public interface EventJpaRepository extends JpaRepository<EventEntity, UUID> {
+
+  // ---------------------------------------------------------------------------
+  // SINGLE-EVENT LOAD, TIERS INCLUDED - used by the adapter's findById AND
+  // save. The naive jpa.findById(id) loads tiers LAZY, which works only while
+  // the CALLER holds a transaction open (today's services all do). The moment
+  // a caller without one appeared - the first integration test - touching the
+  // tiers exploded with LazyInitializationException ("no session"). Loading
+  // the tiers in the same query (fetch join) makes the entity complete on
+  // arrival, so the port's promise no longer depends on who is calling.
+  // `distinct` because the join duplicates the event once per tier row.
+  // ---------------------------------------------------------------------------
+  @Query(
+      """
+      select distinct e from EventEntity e
+      left join fetch e.tiers
+      where e.id = :id
+      """)
+  Optional<EventEntity> findByIdWithTiers(@Param("id") UUID id);
 
   // ---------------------------------------------------------------------------
   // STEP-1 QUERY, FIRST PAGE: the caller has no bookmark yet, so we simply
