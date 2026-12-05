@@ -13,6 +13,7 @@
     </parent>
 
     <artifactId>catalog-service</artifactId>
+
     <properties>
         <mapstruct.version>1.6.3</mapstruct.version>
         <springdoc.version>3.2.1</springdoc.version>
@@ -24,11 +25,6 @@
             <artifactId>platform-common</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.pavan.zenith</groupId>
-            <artifactId>platform-testing</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
@@ -37,51 +33,85 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
         <!-- Bean Validation: the @NotBlank/@NotNull annotation standard plus
-     the engine (Hibernate Validator) that reads the annotations and
-     produces violations. Spring's @Valid plugs this engine into
-     controllers; the engine itself needs no Spring at all. -->
+             the engine (Hibernate Validator) that reads the annotations and
+             produces violations. Spring's @Valid plugs this engine into
+             controllers; the engine itself needs no Spring at all. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
+        <!-- @Transactional lives here. The transaction manager itself arrives
+             with the JPA starter in Task 1.10; until then the annotation
+             declares each use case's boundary and is inert at runtime. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+        <!-- (Task 1.10) The service now talks to a real database. The JPA
+             starter brings Hibernate, Spring Data JPA, and underneath them
+             the jdbc starter: DataSource wiring plus the HikariCP connection
+             pool. Boot 4 ships auto-configuration per technology (same
+             reason spring-boot-webmvc-test exists below), so Flyway's
+             wiring is its own Boot module: spring-boot-flyway runs the
+             numbered SQL files under db/migration at startup and brings
+             flyway-core with it; flyway-database-postgresql is Flyway's
+             Postgres support (split out of the core since Flyway 10);
+             postgresql is the JDBC driver itself - pure runtime plumbing no
+             code ever imports. Versions come from the Boot BOM. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- MapStruct writes the DTO <-> command/domain copying code at
+             compile time. This artifact is only the annotations; the
+             generator itself is the processor wired into the compiler
+             plugin below. -->
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
         <!-- springdoc reads the controllers, DTO records and validation
-     annotations at runtime and serves a machine-readable API
-     description at /v3/api-docs plus the clickable Swagger UI page
-     at /swagger-ui.html - this project's only UI. The 3.x line is
-     the one built for Spring Boot 4. -->
-<dependency>
-    <groupId>org.springdoc</groupId>
-    <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-    <version>${springdoc.version}</version>
-</dependency>
+             annotations at runtime and serves a machine-readable API
+             description at /v3/api-docs plus the clickable Swagger UI page
+             at /swagger-ui.html - this project's only UI. The 3.x line is
+             the one built for Spring Boot 4. -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- Boot 4 splits test support per technology: the @WebMvcTest slice
-     annotation ships in the web module's own test artifact, not in
-     the generic starter-test. -->
+             annotation ships in the web module's own test artifact, not in
+             the generic starter-test. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- @Transactional lives here. The transaction manager itself arrives
-     with the JPA starter in Task 1.10; until then the annotation
-     declares each use case's boundary and is inert at runtime. -->
         <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-tx</artifactId>
-        </dependency>
-        <!-- MapStruct writes the DTO <-> command/domain copying code at
-     compile time. This artifact is only the annotations; the
-     generator itself is the processor wired into the compiler
-     plugin below. -->
-        <dependency>
-            <groupId>org.mapstruct</groupId>
-            <artifactId>mapstruct</artifactId>
-            <version>${mapstruct.version}</version>
+            <groupId>com.pavan.zenith</groupId>
+            <artifactId>platform-testing</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 

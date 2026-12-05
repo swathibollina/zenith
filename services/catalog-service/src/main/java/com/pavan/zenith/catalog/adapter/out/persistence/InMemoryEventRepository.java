@@ -12,13 +12,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.stereotype.Component;
 
 // A fake: a real, working, lightweight implementation of the port - not a
-// mock. The whole service runs end to end on this before any database
-// exists. Task 1.10 (Flyway + JPA) replaces it as the production bean;
-// the fake stays forever for use-case tests.
-@Component
+// mock. The whole service ran end to end on this before any database
+// existed. Since Task 1.10 it lives on the TEST side: the JPA adapter
+// (EventPersistenceAdapter) is the production bean, and this fake stays
+// forever as the fast, no-Docker repository the use-case tests run on.
 public class InMemoryEventRepository implements EventRepository {
 
   // ConcurrentHashMap: a HashMap that stays correct when several web
