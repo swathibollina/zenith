@@ -101,9 +101,12 @@ public abstract class PostgresIntegrationTest {
   @Autowired private DataSource dataSource;
 
   // The isolation strategy in code: before every test, empty every table the
-  // application owns. The table list is read live from Postgres, so new
-  // migrations are covered automatically; flyway_schema_history is excluded
-  // because the schema itself must survive - only DATA is wiped.
+  // application owns - in EVERY application schema, not just public (each
+  // service keeps its tables in its own schema: catalog in public, identity
+  // in identity, ...). The table list is read live from Postgres, so new
+  // migrations and new schemas are covered automatically; the
+  // flyway_schema_history tables are excluded because the schema itself must
+  // survive - only DATA is wiped.
   //   truncate          empty the tables (much faster than delete row by row)
   //   restart identity  reset auto-increment counters, if a table ever has one
   //   cascade           let child tables (foreign keys) empty with parents
@@ -116,8 +119,9 @@ public abstract class PostgresIntegrationTest {
       final List<String> tables = new ArrayList<>();
       try (ResultSet rs =
           statement.executeQuery(
-              "select tablename from pg_tables "
-                  + "where schemaname = 'public' and tablename <> 'flyway_schema_history'")) {
+              "select schemaname || '.' || tablename from pg_tables "
+                  + "where schemaname not in ('pg_catalog', 'information_schema') "
+                  + "and tablename <> 'flyway_schema_history'")) {
         while (rs.next()) {
           tables.add(rs.getString(1));
         }

@@ -1,0 +1,13 @@
+# ============================================================================
+# The "local" profile (Task 2.1 Step 9): settings that exist ONLY when a
+# developer starts the service with the local profile:
+#
+#   mvn -pl services/identity-service spring-boot:run -Dspring-boot.run.profiles=local
+#
+# Real environments never activate this profile. That is the whole guard:
+# anything listed here - above all the seeded admin - cannot reach them.
+# ============================================================================
+spring:
+  flyway:
+    # The default folder PLUS the seed folder holding the local admin.
+    locations: classpath:db/migration,classpath:db/local-seed
