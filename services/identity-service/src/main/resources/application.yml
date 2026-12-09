@@ -1,0 +1,64 @@
+# identity-service: the authorization server (service 2 of 9, Task 2.1).
+server:
+  # catalog-service has 8080; 8081 is ALREADY taken on this machine by the
+  # schema-registry container from `make up` (its compose entry maps host
+  # port 8081). First free door on the row: 8082.
+  port: 8082
+
+spring:
+  application:
+    name: identity-service
+  datasource:
+    # Same Postgres SERVER and same "app" DATABASE as catalog-service - one
+    # container serves local dev - but NOT the same tables: this service
+    # works inside its own SCHEMA (next block). A schema is a named room
+    # inside one database; separate rooms are what keep "only this service
+    # may touch these tables" enforceable. Credentials: the username is not
+    # a secret; the password is read from an environment variable first, and
+    # the value after the colon is only the local-dev fallback - the same
+    # fake value as deploy/compose/.env, which never enters git.
+    url: jdbc:postgresql://localhost:5432/app
+    username: postgres
+    password: ${POSTGRES_PASSWORD:dev}
+  flyway:
+    # Flyway creates this schema if it is missing, keeps its own history
+    # table inside it, and runs every migration against it. The migrations
+    # live in this module (src/main/resources/db/migration), so the schema
+    # can only ever be changed by THIS service's reviewed, numbered files.
+    schemas: identity
+    # Only the real, numbered table migrations live in this folder. The
+    # "local" profile ADDS db/local-seed on top (application-local.yml) -
+    # that folder holds the seeded admin and must never reach a real
+    # environment (Task 2.1 Step 9).
+    locations: classpath:db/migration
+  jpa:
+    hibernate:
+      # Hibernate only CHECKS that entities and schema agree at startup,
+      # failing loudly on any mismatch; it never touches the tables itself,
+      # because Flyway owns the schema.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        # Every entity in this service reads and writes inside the identity
+        # schema - never public, never another service's room.
+        default_schema: identity
+    # A lazy field touched after the transaction has ended must throw in the
+    # right layer, not silently fire one more query from the controller.
+    open-in-view: false
+
+# The JWT signing key (Task 2.1 Step 4). The key lives in a small locked
+# file (a keystore). The file is NEVER committed to git (.gitignore blocks
+# *.p12). Path, password and key name come from environment variables; the
+# values after the colons are local-dev fallbacks only. If the file does not
+# exist, the service still boots - with a throwaway key and a loud warning.
+# How to create the file: docs/local-setup.md.
+zenith:
+  jwt:
+    keystore-path: ${JWT_KEYSTORE_PATH:local/identity-keystore.p12}
+    keystore-password: ${JWT_KEYSTORE_PASSWORD:dev-keystore-password}
+    # Comma list (Step 5). FIRST name signs every new token. Names after it
+    # are retired keys: their public half stays published at /oauth2/jwks so
+    # tokens signed before a rotation still verify. Rotation = put the new
+    # name first, keep the old one behind it, drop it after the wait window.
+    # Full steps: docs/runbooks/key-rotation.md
+    key-aliases: ${JWT_KEY_ALIASES:zenith-jwt}

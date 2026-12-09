@@ -59,6 +59,7 @@
         <module>platform-common</module>
         <module>platform-testing</module>
         <module>services/catalog-service</module>
+        <module>services/identity-service</module>
     </modules>
 
     <build>

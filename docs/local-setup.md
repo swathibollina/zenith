@@ -17,3 +17,30 @@
   install -DskipTests`): single-module runs take platform code from `~/.m2`,
   and a stale jar there once made the suite fail randomly for a full
   afternoon.
+
+## JWT signing key (Task 2.1 Step 4)
+
+The identity-service signs tokens with a key pair kept in a keystore file.
+The file is NOT in git (`.gitignore` blocks `*.p12`). Every developer makes
+their own, once:
+
+​```bash
+cd services/identity-service
+mkdir -p local
+keytool -genkeypair -alias zenith-jwt -keyalg RSA -keysize 2048 \
+  -storetype PKCS12 -keystore local/identity-keystore.p12 \
+  -storepass dev-keystore-password -dname "CN=zenith-identity" -validity 3650
+​```
+
+Path, password and alias can be overridden with JWT_KEYSTORE_PATH,
+JWT_KEYSTORE_PASSWORD and JWT_KEY_ALIAS. Without the file the service still
+boots - on a throwaway key, with a WARN in the log. Fine for CI, wrong for
+anything real: every restart would kill every token.
+
+## Local admin user (Task 2.1 Step 9)
+
+identity-service seeds one admin user - but ONLY when started with the
+`local` profile:
+
+```bash
+mvn -pl services/identity-service spring-boot:run -Dspring-boot.run.profiles=local

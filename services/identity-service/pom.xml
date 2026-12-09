@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.pavan.zenith</groupId>
+        <artifactId>zenith-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <!-- ========================================================================
+         SERVICE 2 OF 9: identity-service (Task 2.1).
+
+         The system's one authorization server: it checks credentials and
+         issues signed tokens; every other service only VERIFIES them. This
+         pom is a copy of catalog-service's - deliberately. The whole point
+         of Phase 1's template is that a new service starts as a copy and a
+         rename, not as a design session. Where a dependency's comment says
+         "arrives in Step N", that step is in Task 2.1.
+         ======================================================================== -->
+    <artifactId>identity-service</artifactId>
+
+    <properties>
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <springdoc.version>3.2.1</springdoc.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.pavan.zenith</groupId>
+            <artifactId>platform-common</artifactId>
+        </dependency>
+        <!-- (Step 2) The authorization-server machinery: Spring Security plus
+             the OAuth2 endpoint implementations (/oauth2/token, /oauth2/jwks,
+             /oauth2/authorize ...). Adding Spring Security to the classpath
+             also locks EVERY endpoint by default - the two SecurityFilterChain
+             beans in config/AuthorizationServerConfig decide what stays open. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-authorization-server</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- Bean Validation: the @NotBlank/@NotNull annotation standard plus
+             the engine that reads them and produces violations at the web
+             edge, before any application code runs. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <!-- @Transactional lives here; the transaction manager arrives with
+             the JPA starter below. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+        <!-- The identity data (users, orgs, roles, permissions - Step 9)
+             lives in Postgres under this service's OWN schema; schemas are
+             never shared between services. Boot 4 wires each technology in
+             its own module: the JPA starter brings Hibernate + Spring Data
+             + the HikariCP pool, spring-boot-flyway runs the numbered SQL
+             files under db/migration at startup, flyway-database-postgresql
+             is Flyway's Postgres support, and postgresql is the JDBC driver
+             - runtime plumbing no code ever imports. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- MapStruct writes the DTO <-> command copying code at compile
+             time; the generator is wired into the compiler plugin below. -->
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
+        <!-- springdoc serves this service's own API description at
+             /v3/api-docs and the Swagger UI page - same contract story as
+             catalog-service, including the snapshot test later. -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
+        </dependency>
+        <!-- (Step 8) Argon2id password hashing. Spring Security's
+             Argon2PasswordEncoder is only a thin wrapper - the algorithm
+             itself lives in BouncyCastle, so this library must be on the
+             classpath or the encoder fails the moment it is first used. -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.79</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Boot 4 splits test support per technology: @WebMvcTest ships in
+             the web module's own test artifact. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.pavan.zenith</groupId>
+            <artifactId>platform-testing</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

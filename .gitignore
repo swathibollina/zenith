@@ -11,3 +11,7 @@ target/
 
 # Local secrets and environment
 .env
+
+# private signing keys - NEVER in git (Task 2.1 Step 4)
+*.p12
+*.jks
