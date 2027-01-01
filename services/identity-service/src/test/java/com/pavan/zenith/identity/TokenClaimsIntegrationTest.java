@@ -82,6 +82,9 @@ class TokenClaimsIntegrationTest extends IdentityIntegrationTestBase {
     // What the client asked for, and the 10-minute life.
     assertThat(strings(payload.get("scope"))).containsExactly("profile");
     assertThat(payload.get("exp").asLong() - payload.get("iat").asLong()).isEqualTo(600);
+
+    // Task 2.2: which services may accept this token.
+    assertThat(audience(payload)).containsExactly("catalog-service");
   }
 
   @Test
@@ -103,6 +106,10 @@ class TokenClaimsIntegrationTest extends IdentityIntegrationTestBase {
 
     // Same 10-minute life as every access token.
     assertThat(payload.get("exp").asLong() - payload.get("iat").asLong()).isEqualTo(600);
+
+    // Lean in HUMAN claims - but a machine token still names its doors
+    // (Task 2.2): services call services, and audience is checked there too.
+    assertThat(audience(payload)).containsExactly("catalog-service");
   }
 
   @Test
@@ -152,6 +159,14 @@ class TokenClaimsIntegrationTest extends IdentityIntegrationTestBase {
     final List<String> values = new ArrayList<>();
     array.forEach(node -> values.add(node.asString()));
     return values;
+  }
+
+  // The JWT rule for `aud`: ONE audience is written as a plain string,
+  // several as an array. This helper accepts both shapes, so the test
+  // keeps passing the day a second service joins the list.
+  private static List<String> audience(final JsonNode payload) {
+    final JsonNode aud = payload.get("aud");
+    return aud.isArray() ? strings(aud) : List.of(aud.asString());
   }
 
   // The login dance, exactly as a browser would do it: fetch the login page

@@ -65,13 +65,31 @@ public interface EventJpaRepository extends JpaRepository<EventEntity, UUID> {
   // arrival, so the port's promise no longer depends on who is calling.
   // `distinct` because the join duplicates the event once per tier row.
   // ---------------------------------------------------------------------------
+  // arrival, so the port's promise no longer depends on who is calling.
+  // `distinct` because the join duplicates the event once per tier row.
+  //
+  // THE TENANT CONDITION - the line every query in this file now carries:
+  //
+  //   (:orgId is null or e.orgId = :orgId)
+  //
+  // All organizations share this table; a request made on behalf of one of
+  // them must only ever see that organization's rows, no matter how
+  // correct the id it asks for is. The condition is the same optional-
+  // filter trick the search filters use: when the request carries a tenant,
+  // rows of OTHER tenants simply do not exist for it; when it carries none
+  // (security off, or an internal machine caller), the condition switches
+  // itself off. Note what "does not exist" buys: asking for another
+  // organization's event answers 404, not 403 - a 403 would confirm to a
+  // guessing attacker that the id is real.
+  // ---------------------------------------------------------------------------
   @Query(
       """
       select distinct e from EventEntity e
       left join fetch e.tiers
       where e.id = :id
+        and (:orgId is null or e.orgId = :orgId)
       """)
-  Optional<EventEntity> findByIdWithTiers(@Param("id") UUID id);
+  Optional<EventEntity> findByIdWithTiers(@Param("id") UUID id, @Param("orgId") UUID orgId);
 
   // ---------------------------------------------------------------------------
   // STEP-1 QUERY, FIRST PAGE: the caller has no bookmark yet, so we simply
@@ -112,10 +130,14 @@ public interface EventJpaRepository extends JpaRepository<EventEntity, UUID> {
       select e.id from EventEntity e
       where (:title is null or lower(e.title) like lower(concat('%', cast(:title as string), '%')))
         and (:status is null or e.status = :status)
+        and (:orgId is null or e.orgId = :orgId)
       order by e.startsAt, e.id
       """)
   List<UUID> searchIdsFirstPage(
-      @Param("title") String title, @Param("status") String status, Pageable pageable);
+      @Param("title") String title,
+      @Param("status") String status,
+      @Param("orgId") UUID orgId,
+      Pageable pageable);
 
   // ---------------------------------------------------------------------------
   // STEP-1 QUERY, EVERY LATER PAGE: same filters and order as above, plus one
@@ -136,6 +158,7 @@ public interface EventJpaRepository extends JpaRepository<EventEntity, UUID> {
       select e.id from EventEntity e
       where (:title is null or lower(e.title) like lower(concat('%', cast(:title as string), '%')))
         and (:status is null or e.status = :status)
+        and (:orgId is null or e.orgId = :orgId)
         and (e.startsAt > :afterStartsAt
              or (e.startsAt = :afterStartsAt and e.id > :afterId))
       order by e.startsAt, e.id
@@ -143,6 +166,7 @@ public interface EventJpaRepository extends JpaRepository<EventEntity, UUID> {
   List<UUID> searchIdsAfter(
       @Param("title") String title,
       @Param("status") String status,
+      @Param("orgId") UUID orgId,
       @Param("afterStartsAt") Instant afterStartsAt,
       @Param("afterId") UUID afterId,
       Pageable pageable);
@@ -168,12 +192,21 @@ public interface EventJpaRepository extends JpaRepository<EventEntity, UUID> {
   // NO row limit here - the ids already are exactly one page. That is what
   // makes the fetch join safe (the trap is described in the file header).
   // ---------------------------------------------------------------------------
+  // NO row limit here - the ids already are exactly one page. That is what
+  // makes the fetch join safe (the trap is described in the file header).
+  //
+  // The tenant condition again, even though the ids came from an
+  // already-scoped step-1 query - deliberately redundant. Isolation is the
+  // one place where "this other query already checked" is not an argument:
+  // queries get edited independently, and each must hold on its own.
+  // ---------------------------------------------------------------------------
   @Query(
       """
       select distinct e from EventEntity e
       left join fetch e.tiers
       where e.id in :ids
+        and (:orgId is null or e.orgId = :orgId)
       order by e.startsAt, e.id
       """)
-  List<EventEntity> findPageWithTiers(@Param("ids") List<UUID> ids);
+  List<EventEntity> findPageWithTiers(@Param("ids") List<UUID> ids, @Param("orgId") UUID orgId);
 }

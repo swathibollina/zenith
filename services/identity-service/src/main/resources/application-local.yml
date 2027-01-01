@@ -11,3 +11,11 @@ spring:
   flyway:
     # The default folder PLUS the seed folder holding the local admin.
     locations: classpath:db/migration,classpath:db/local-seed
+    # The seeds are numbered 100+ so they stay above real migrations - which
+    # means every NEW real migration (V3, V4, ...) lands numerically behind
+    # seeds already applied to a long-lived local database. Flyway's default
+    # refuses that ("detected resolved migration not applied: 3"). Allowing
+    # out-of-order is safe HERE because only local databases ever carry the
+    # 100-series rows; CI and real environments never activate this profile,
+    # so they keep Flyway's strict ordering.
+    out-of-order: true

@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 // ============================================================================
@@ -69,6 +70,23 @@ import org.testcontainers.containers.PostgreSQLContainer;
 // a PREVIOUS run left in the reused container. "Before" guarantees a clean
 // start no matter what history the database carries.
 // ============================================================================
+// Services that carry platform-security stay UNGUARDED in the ordinary
+// integration suites: these tests exercise business behavior, not tokens,
+// and forcing a token onto hundreds of existing requests would bury what
+// each test is about. Dedicated security suites flip the guard back on by
+// registering zenith.security.enabled=true in their own
+// @DynamicPropertySource.
+//
+// WHY the default sits in @TestPropertySource and the override in
+// @DynamicPropertySource - and not both in the same place: test properties
+// live in LAYERS with a documented ranking, and dynamic properties ALWAYS
+// outrank @TestPropertySource ones. Default in the weaker layer, override
+// in the stronger layer = the override wins by specification. The first
+// two attempts put both writes in the SAME layer (both dynamic), where the
+// winner is decided by registration order between a base class and its
+// subclass - an order that turned out to vary, silently re-disabling the
+// guard a security suite had switched on. Never two writers in one layer.
+@TestPropertySource(properties = "zenith.security.enabled=false")
 @SpringBootTest
 public abstract class PostgresIntegrationTest {
 

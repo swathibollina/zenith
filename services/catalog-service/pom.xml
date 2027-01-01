@@ -24,6 +24,15 @@
             <groupId>com.pavan.zenith</groupId>
             <artifactId>platform-common</artifactId>
         </dependency>
+            <!-- Task 2.2 Step 1: this ONE dependency turns the service into a
+            resource server - every request must carry a valid token from
+            identity-service. All the code lives in platform-security; the
+            switch and the settings live in application.yml
+            (zenith.security). No security code exists in this service. -->
+        <dependency>
+            <groupId>com.pavan.zenith</groupId>
+            <artifactId>platform-security</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
@@ -46,6 +55,15 @@
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-tx</artifactId>
+        </dependency>
+                <!-- AspectJ-style aspects: lets a small class run automatically
+             before chosen methods. Used by TenantSafetyNet, which switches
+             on the tenant filter before every persistence-adapter call.
+             (Boot 4 has no aop starter anymore; the weaver is added
+             directly, its version still managed by the Boot BOM.) -->
+        <dependency>
+            <groupId>org.aspectj</groupId>
+            <artifactId>aspectjweaver</artifactId>
         </dependency>
         <!-- (Task 1.10) The service now talks to a real database. The JPA
              starter brings Hibernate, Spring Data JPA, and underneath them

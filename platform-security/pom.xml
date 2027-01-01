@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.pavan.zenith</groupId>
+        <artifactId>zenith-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>platform-security</artifactId>
+
+    <!-- ====================================================================
+         platform-security: add this ONE dependency to a service, switch it
+         on in YAML, and the service becomes a RESOURCE SERVER - it demands
+         a valid token from identity-service on every request and checks
+         four things about it: signature, issuer, audience, and expiry
+         (with a small clock-skew allowance).
+
+         It also hands business code two conveniences so nobody ever parses
+         a token by hand: TenantContext ("which organization is calling?")
+         and the CurrentUser controller parameter ("who is calling?").
+
+         No service writes security code of its own; it all lives here,
+         once, the same way platform-common owns the error contract.
+         ==================================================================== -->
+    <dependencies>
+        <!-- The resource-server half of Spring Security: the filter that
+             reads "Authorization: Bearer ...", the JWT decoder, the JWKS
+             fetching, the validators we compose. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+        <!-- @AutoConfiguration, so services inherit the setup without any
+             manual import or component scan - platform-common's pattern. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <!-- The web stack: servlet classes (our TenantContext filter runs on
+             every request) and Spring MVC hooks (the CurrentUser resolver
+             plugs into controller-method handling).
+
+             Scope "provided" says: we COMPILE against these classes, but we
+             never ship them - every service hosting this module brings its
+             own web stack. Provided classes are also visible to tests, so
+             the test web app below boots on this same declaration. Keeping
+             it to this one declaration also means only ONE copy of the
+             servlet classes exists, which the build's duplicate-class rule
+             insists on. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

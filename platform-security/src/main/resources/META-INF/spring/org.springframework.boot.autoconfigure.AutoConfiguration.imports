@@ -1,0 +1,2 @@
+com.pavan.zenith.security.ZenithResourceServerAutoConfiguration
+com.pavan.zenith.security.ZenithSecurityDisabledAutoConfiguration

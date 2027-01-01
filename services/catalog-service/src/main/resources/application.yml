@@ -36,3 +36,17 @@ spring:
       # from the wrong layer. With false, that mistake throws immediately 
       # where it happens, which is how you want to find it.
       open-in-view: false
+
+# Task 2.2 Step 1: the platform-security switch. With enabled: true every
+# request (except the health probe) must carry a valid token, checked four
+# ways - signature against identity-service's published public keys
+# (jwks-uri), issuer ("minted by OUR identity-service?"), audience ("minted
+# for THIS service?"), and expiry with a small clock-skew allowance.
+# The integration-test base class flips enabled to false: ordinary tests
+# exercise business behavior, dedicated security tests turn it back on.
+zenith:
+  security:
+    enabled: true
+    jwks-uri: ${IDENTITY_JWKS_URI:http://localhost:8082/oauth2/jwks}
+    issuer: ${IDENTITY_ISSUER:http://localhost:8082}
+    audience: catalog-service

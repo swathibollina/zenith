@@ -8,6 +8,7 @@ import com.pavan.zenith.catalog.domain.exception.EventNotFoundException;
 import com.pavan.zenith.catalog.domain.model.Event;
 import java.time.Clock;
 import java.time.Instant;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,9 +30,20 @@ public class PublishEventService implements PublishEventUseCase {
     this.clock = clock;
   }
 
+  // WHO may do this lives HERE, on the use case - not on the controller.
+  // A controller is only ONE door into this operation; Kafka messages and
+  // scheduled jobs will invoke the same use case later with no controller
+  // anywhere, and a door-level check would wave them straight through.
+  // The rule reads the caller's permissions (put into the token by
+  // identity-service, turned into authorities by platform-security): no
+  // 'events:publish' permission, no publishing - the method body never
+  // starts. While security is switched off (ordinary tests, unguarded
+  // local runs) the annotation is dormant.
+  //
   // Propagation REQUIRED (the default): load-change-save is one unit; it
   // joins a caller's transaction if one exists, and never commits half.
   @Override
+  @PreAuthorize("hasAuthority('events:publish')")
   @Transactional
   public void publish(final PublishEventCommand command) {
     Event event =
