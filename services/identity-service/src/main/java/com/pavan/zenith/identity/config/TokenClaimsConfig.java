@@ -28,6 +28,9 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 //                 not the role names, so a role can gain or lose an action
 //                 WITHOUT code changes in every service - and since Step 9
 //                 that is literally one database row, no restart needed.
+//   aud         - which services may ACCEPT this token (Task 2.2 Step 1).
+//                 Every resource server compares this list with its own
+//                 name and refuses tokens minted for somebody else.
 //
 // TWO RULES that shaped this:
 //   1. Nothing secret goes in. A JWT is SIGNED (nobody can change it) but
@@ -56,6 +59,12 @@ public class TokenClaimsConfig {
       if (!OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
         return;
       }
+      // Which services may ACCEPT this token (Task 2.2 Step 1). One entry
+      // today; the list grows as more services join the platform. This sits
+      // BEFORE the machine-flow return on purpose: machine tokens visit
+      // services too, so they need doors named just the same.
+      context.getClaims().audience(List.of("catalog-service"));
+
       // Machine flow: no human behind the call -> no human claims (rule 2).
       if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(context.getAuthorizationGrantType())) {
         return;

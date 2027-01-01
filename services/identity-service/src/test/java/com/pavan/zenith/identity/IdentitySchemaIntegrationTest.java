@@ -73,10 +73,14 @@ class IdentitySchemaIntegrationTest extends PostgresIntegrationTest {
             + "values ('aaaaaaaa-0000-0000-0000-000000000001', "
             + "'bbbbbbbb-0000-0000-0000-000000000001', "
             + "'cccccccc-0000-0000-0000-000000000001')");
+    // every column the schema now insists on: partner keys carry a clear
+    // lookup prefix, a scope list, and an expiry alongside the hash
     jdbc.update(
-        "insert into identity.api_keys (id, organization_id, name, key_hash) "
+        "insert into identity.api_keys "
+            + "(id, organization_id, name, key_hash, key_prefix, scopes, expires_at) "
             + "values ('eeeeeeee-0000-0000-0000-000000000001', "
-            + "'bbbbbbbb-0000-0000-0000-000000000001', 'partner-feed', '{argon2}also-not-real')");
+            + "'bbbbbbbb-0000-0000-0000-000000000001', 'partner-feed', "
+            + "'not-a-real-hash', 'zk_notreal', 'events:read', now() + interval '30 days')");
 
     // read the story back through the joins: who belongs where, as what?
     final Map<String, Object> membership =

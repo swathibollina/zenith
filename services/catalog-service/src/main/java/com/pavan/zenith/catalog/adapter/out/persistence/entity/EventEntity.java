@@ -13,6 +13,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.FilterDef;
+import org.hibernate.annotations.ParamDef;
 import org.hibernate.annotations.UpdateTimestamp;
 
 // The database-side shape of an event: one field per column of the "event"
@@ -23,6 +26,21 @@ import org.hibernate.annotations.UpdateTimestamp;
 // every mutable field (a HashSet loses the object when a field changes -
 // the Task F2.8 bug) and a toString that walks the LAZY tiers list, firing
 // a surprise query. Identity here is the id, nothing else - see the bottom.
+
+// THE TENANT SAFETY NET, mechanism two of two. The queries in
+// EventJpaRepository carry a hand-written tenant condition - but someday
+// someone will write a query and forget it. These two annotations are the
+// net under that mistake: a named filter that, once switched on for a
+// database session, makes Hibernate append "and org_id = ?" to EVERY query
+// touching this entity - written or forgotten. The TenantSafetyNet aspect
+// switches it on for each request that carries a tenant.
+//
+// Known hole, and why the hand-written conditions stay anyway: this filter
+// applies to QUERIES only - a direct lookup by id (entityManager.find, and
+// so the inherited jpa.findById) walks right past it. Each mechanism covers
+// the other's blind spot; that is what "defence in depth" means.
+@FilterDef(name = "tenantFilter", parameters = @ParamDef(name = "orgId", type = UUID.class))
+@Filter(name = "tenantFilter", condition = "org_id = :orgId")
 @Entity
 @Table(name = "event")
 public class EventEntity {
@@ -30,6 +48,14 @@ public class EventEntity {
   // No @GeneratedValue: this service mints its own ids (UuidV7) before the
   // row ever reaches the database.
   @Id private UUID id;
+
+  // Which customer organization owns this row. Stamped once at birth, from
+  // the caller's verified token - never from anything a client typed into a
+  // request body - and never changed afterwards (updatable = false: rows do
+  // not move between tenants). Null only for rows written while the
+  // security guard is off; see V2__event_org_id.sql.
+  @Column(name = "org_id", updatable = false)
+  private UUID orgId;
 
   private String title;
 
@@ -102,6 +128,14 @@ public class EventEntity {
 
   public UUID getId() {
     return id;
+  }
+
+  public UUID getOrgId() {
+    return orgId;
+  }
+
+  public void setOrgId(final UUID orgId) {
+    this.orgId = orgId;
   }
 
   public String getTitle() {

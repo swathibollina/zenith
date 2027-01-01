@@ -4,7 +4,9 @@ target/
 # IDE state
 .idea/
 *.iml
-.vscode/
+.vscode/*
+!.vscode/launch.json
+!.vscode/settings.json
 
 # macOS junk
 .DS_Store

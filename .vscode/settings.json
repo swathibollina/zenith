@@ -1,0 +1,9 @@
+{
+    "java.compile.nullAnalysis.mode": "disabled",
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "java.debug.settings.hotCodeReplace": "manual",
+    "java.test.defaultConfig": "",
+    "files.exclude": {
+        "**/target": true
+    }
+}

@@ -7,7 +7,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.infra.yml
 profile ?= full
 
 .DEFAULT_GOAL := help
-.PHONY: help up down reset logs ps psql redis-cli topics test fmt smoke seed ci cd demo
+.PHONY: help up down reset logs ps psql redis-cli topics test fmt smoke seed ci cd demo run debug
 
 help: ## this menu
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  make %-10s %s\n", $$1, $$2}'
@@ -39,6 +39,16 @@ redis-cli: ## interactive Redis shell
 
 topics: ## list Kafka topics
 	docker exec infra-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+
+# One service in the foreground. Without s= it offers a menu. The debug
+# variant also opens a debug port at the service's HTTP port minus 3000
+# (8082 -> 5082), clear of MinIO and Kafka in the 9000s; attach from VS Code
+# with "Attach to a Zenith service". See scripts/run-service.sh.
+run: ## run one service normally (make run s=identity)
+	@scripts/run-service.sh $(s)
+
+debug: ## run one service with the debugger (make debug s=identity)
+	@scripts/run-service.sh --debug $(s)
 
 # ---------------------------------------------------------------------------
 # Placeholders: the menu shows the destination before the road is built.

@@ -1,0 +1,56 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Attach to identity-service (5082)",
+      "request": "attach",
+      "hostName": "127.0.0.1",
+      "port": 5082
+    },
+    {
+      "type": "java",
+      "name": "Attach to catalog-service (5080)",
+      "request": "attach",
+      "hostName": "127.0.0.1",
+      "port": 5080
+    },
+    {
+      "type": "java",
+      "name": "Attach to a Zenith service (pick process)",
+      "request": "attach",
+      "processId": "${command:PickJavaProcess}"
+    },
+    {
+      "type": "java",
+      "name": "Debug identity-service (local)",
+      "request": "launch",
+      "mainClass": "com.pavan.zenith.identity.IdentityServiceApplication",
+      "projectName": "identity-service",
+      "cwd": "${workspaceFolder}/services/identity-service",
+      "env": {
+        "SPRING_PROFILES_ACTIVE": "local"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "Debug catalog-service",
+      "request": "launch",
+      "mainClass": "com.pavan.zenith.catalog.CatalogServiceApplication",
+      "projectName": "catalog-service",
+      "cwd": "${workspaceFolder}/services/catalog-service",
+      "console": "integratedTerminal"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Debug both services",
+      "configurations": [
+        "Debug identity-service (local)",
+        "Debug catalog-service"
+      ],
+      "stopAll": true
+    }
+  ]
+}

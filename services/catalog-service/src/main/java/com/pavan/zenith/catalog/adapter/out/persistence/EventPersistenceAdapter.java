@@ -13,6 +13,7 @@ import com.pavan.zenith.catalog.domain.model.Reason;
 import com.pavan.zenith.catalog.domain.model.TierCode;
 import com.pavan.zenith.common.ids.UuidV7;
 import com.pavan.zenith.common.values.Money;
+import com.pavan.zenith.security.TenantContext;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
@@ -41,6 +42,16 @@ import org.springframework.stereotype.Component;
 // this class only converts between the two languages and makes decisions.
 // The fake now lives on the test side, where use-case tests still run on it
 // for speed.
+//
+// TENANT ISOLATION (the part of this file with teeth): all organizations
+// share the event table, so every read here is scoped to the caller's
+// organization, and every new row is stamped with it. The organization
+// comes from TenantContext - the per-request pocket a platform-security
+// filter fills from the caller's VERIFIED token - never from anything a
+// client typed into a request. When a request carries no tenant (security
+// off, or an internal machine caller), the scope switches itself off; the
+// day every caller is guaranteed to carry one, the helper at the bottom
+// hardens into TenantContext.require().
 // ============================================================================
 @Component
 public class EventPersistenceAdapter implements EventRepository {
@@ -67,9 +78,12 @@ public class EventPersistenceAdapter implements EventRepository {
   // the box holds a row, convert it to a domain Event; if it is empty, stay
   // empty. (The :: form is only a shorter spelling of
   // ".map(entity -> toDomain(entity))".)
+  // Scoped: another organization's event comes back EMPTY from here, and
+  // the use case turns empty into the same 404 a truly unknown id gets -
+  // so a guessed id confirms nothing.
   @Override
   public Optional<Event> findById(final UUID id) {
-    return jpa.findByIdWithTiers(id).map(EventPersistenceAdapter::toDomain);
+    return jpa.findByIdWithTiers(id, currentOrgOrNull()).map(EventPersistenceAdapter::toDomain);
   }
 
   // Store the current state of an event - insert OR update, the caller never
@@ -88,12 +102,24 @@ public class EventPersistenceAdapter implements EventRepository {
   public void save(final Event event) {
     // Loaded WITH tiers (fetch join): syncTiers below compares the existing
     // tier rows, so they must arrive already loaded - same no-session story
-    // as findById above.
+    // as findById above. Scoped load: a caller can only ever be updating a
+    // row its own organization can see.
     final EventEntity entity =
-        jpa.findByIdWithTiers(event.id()).orElseGet(() -> new EventEntity(event.id()));
+        jpa.findByIdWithTiers(event.id(), currentOrgOrNull())
+            .orElseGet(() -> newEntityOwnedByCaller(event.id()));
     copyScalars(event, entity);
     syncTiers(event, entity);
     jpa.save(entity);
+  }
+
+  // A brand-new row is stamped with its owner exactly once, at birth, from
+  // the caller's verified token (updatable = false on the column makes the
+  // stamp permanent). Rows born without a tenant stay unowned - see the V2
+  // migration for why that is allowed for now.
+  private static EventEntity newEntityOwnedByCaller(final UUID id) {
+    final EventEntity entity = new EventEntity(id);
+    entity.setOrgId(currentOrgOrNull());
+    return entity;
   }
 
   // "How many times has this event been saved?" The answer becomes the ETag
@@ -110,9 +136,18 @@ public class EventPersistenceAdapter implements EventRepository {
   //
   // Unknown id -> 0, exactly like the fake (the use case 404s before any
   // version talk matters).
+  //
+  // CAUTION, learned the careful way: this used to call jpa.findById - the
+  // convenience method INHERITED from JpaRepository. Inherited methods know
+  // nothing about our tenant condition, so that one line would have let any
+  // organization probe the version (and so the existence) of any other's
+  // event. Every read in this adapter now goes through our own scoped
+  // queries; the free ones are exactly the ones that bypass the wall.
   @Override
   public long versionOf(final UUID id) {
-    return jpa.findById(id).map(entity -> entity.getVersion() + 1).orElse(0L);
+    return jpa.findByIdWithTiers(id, currentOrgOrNull())
+        .map(entity -> entity.getVersion() + 1)
+        .orElse(0L);
   }
 
   // One page of search results, plus the bookmark for the next page.
@@ -136,11 +171,14 @@ public class EventPersistenceAdapter implements EventRepository {
     // becomes its name - or stays null when the caller did not filter on it
     final String status = criteria.status() == null ? null : criteria.status().name();
 
+    // every step of the search runs inside the caller's organization
+    final UUID orgId = currentOrgOrNull();
+
     final List<UUID> ids =
         criteria.after() == null
-            ? jpa.searchIdsFirstPage(title, status, probe)
+            ? jpa.searchIdsFirstPage(title, status, orgId, probe)
             : jpa.searchIdsAfter(
-                title, status, criteria.after().startsAt(), criteria.after().id(), probe);
+                title, status, orgId, criteria.after().startsAt(), criteria.after().id(), probe);
 
     final boolean thereIsMore = ids.size() > criteria.limit();
     final List<UUID> pageIds = thereIsMore ? ids.subList(0, criteria.limit()) : ids;
@@ -149,7 +187,9 @@ public class EventPersistenceAdapter implements EventRepository {
     }
 
     final List<Event> events =
-        jpa.findPageWithTiers(pageIds).stream().map(EventPersistenceAdapter::toDomain).toList();
+        jpa.findPageWithTiers(pageIds, orgId).stream()
+            .map(EventPersistenceAdapter::toDomain)
+            .toList();
 
     final Event last = events.getLast(); // the final row of this page
     final EventCursor next = thereIsMore ? new EventCursor(last.dates().start(), last.id()) : null;
@@ -241,6 +281,16 @@ public class EventPersistenceAdapter implements EventRepository {
       entityTiers.add(tierKey(tier.getCode(), tier.getPriceAmount(), tier.getPriceCurrency()));
     }
     return domainTiers.equals(entityTiers);
+  }
+
+  // The caller's organization in the column's type (uuid) - or null when
+  // this request carries no tenant at all (security off, or an internal
+  // machine caller). Null makes the tenant condition in every query switch
+  // itself off. The value is read from TenantContext, the per-request
+  // pocket filled from the VERIFIED token - the one source a client cannot
+  // type into.
+  private static UUID currentOrgOrNull() {
+    return TenantContext.get().map(UUID::fromString).orElse(null);
   }
 
   // One tier flattened into comparable text, e.g. "VIP|1500|INR".

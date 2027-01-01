@@ -1,5 +1,6 @@
 package com.pavan.zenith.identity.config;
 
+import com.pavan.zenith.identity.adapter.out.persistence.ApiKeyVault;
 import com.pavan.zenith.identity.adapter.out.persistence.IdentityDirectory;
 import java.time.Clock;
 import java.time.Duration;
@@ -290,6 +291,14 @@ public class AuthorizationServerConfig {
   @Bean
   IdentityDirectory identityDirectory(final JdbcTemplate jdbc) {
     return new IdentityDirectory(jdbc);
+  }
+
+  // The partner-key desk: issues long-lived API keys (stored only as
+  // hashes) and verifies incoming ones by prefix lookup plus hash check.
+  // Real time here; tests that need expiry hand in dates, not fake clocks.
+  @Bean
+  ApiKeyVault apiKeyVault(final JdbcTemplate jdbc) {
+    return new ApiKeyVault(jdbc, Clock.systemUTC());
   }
 
   // Who can log in at the form - answered by the DATABASE since Step 9:

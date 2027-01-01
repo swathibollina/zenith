@@ -44,6 +44,12 @@
 
             <dependency>
                 <groupId>com.pavan.zenith</groupId>
+                <artifactId>platform-security</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.pavan.zenith</groupId>
                 <artifactId>platform-testing</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -58,6 +64,7 @@
     <modules>
         <module>platform-common</module>
         <module>platform-testing</module>
+        <module>platform-security</module>
         <module>services/catalog-service</module>
         <module>services/identity-service</module>
     </modules>

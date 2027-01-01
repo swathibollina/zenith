@@ -25,12 +25,18 @@ class PostgresWiringTest extends PostgresIntegrationTest {
 
   @Test
   void flywayBuiltTheSchemaInTheFreshContainer() {
-    // The container starts EMPTY - no tables. If this count is 1, Flyway ran
-    // V1__catalog_baseline.sql against it during boot: live proof the
-    // migration works on a truly blank database.
+    // The container starts EMPTY - no tables. If migrations were applied,
+    // Flyway ran our db/migration files against it during boot: live proof
+    // they work on a truly blank database. Counted as "some succeeded, none
+    // failed" rather than an exact number, so this test does not need
+    // editing every time the schema grows a migration.
     final Integer applied =
         jdbc.queryForObject(
             "select count(*) from flyway_schema_history where success", Integer.class);
-    assertThat(applied).isEqualTo(1);
+    final Integer failed =
+        jdbc.queryForObject(
+            "select count(*) from flyway_schema_history where not success", Integer.class);
+    assertThat(applied).isGreaterThanOrEqualTo(1);
+    assertThat(failed).isZero();
   }
 }
