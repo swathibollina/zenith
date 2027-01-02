@@ -5,6 +5,9 @@ jshell --class-path services/catalog-service/target/classes
 mvn -pl services/catalog-service spring-boot:run
 mvn -pl services/identity-service spring-boot:run
 
+# to start edge gateway
+mvn -pl edge-gateway spring-boot:run
+
 # to connect to DBMS
 docker exec -it infra-postgres-1 psql -U postgres
 
