@@ -1,0 +1,143 @@
+# ============================================================================
+# THE FRONT DOOR'S SETTINGS.
+#
+# Note everything that is NOT here: no datasource, no JPA, no Flyway - a
+# gateway owns no data. If a database setting ever appears in this file,
+# something has gone wrong with the design.
+#
+# Ports around it: catalog listens on 8080, identity on 8082. The gateway
+# takes 8081 and will become the only port the outside world talks to.
+# ============================================================================
+server:
+  port: 8081
+
+# The rate-limit allowances (RateLimitConfig builds the buckets from these).
+#   capacity          = the burst a caller is forgiven at once
+#   refill-per-second = the pace they may keep up forever
+# The orders numbers are deliberately tighter: that is the path that will
+# one day take money, and the rule exists before the endpoint does.
+zenith:
+  gateway:
+    rate-limit:
+      default-capacity: 20
+      default-refill-per-second: 10
+      orders-capacity: 5
+      orders-refill-per-second: 1
+
+spring:
+  application:
+    name: edge-gateway
+
+  # The front-door token check (GatewaySecurityConfig): verify each Bearer
+  # token's signature against the public keys identity publishes. Same
+  # address the services use. The keys are fetched on first use with a
+  # non-blocking client - nothing blocks on the event loop.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${IDENTITY_JWKS_URI:http://localhost:8082/oauth2/jwks}
+
+  # ==========================================================================
+  # THE ROUTES: which outside path belongs to which service.
+  #
+  # Each route has three parts:
+  #   predicates - "does this request belong to me?" (a path pattern)
+  #   uri        - where to forward it
+  #   filters    - small changes to make before forwarding
+  #
+  # The outside world gets ONE tidy address space, /api/v1/..., whatever the
+  # services call things internally. The "v1" means we can one day run a v2
+  # next to it without breaking a single old caller.
+  #
+  # Two path-trimming filters appear below - same idea, different tool:
+  #   StripPrefix=2   scissors: cut the first 2 path pieces
+  #                   (/api/v1/oauth2/token -> /oauth2/token)
+  #   RewritePath     find-and-replace with a pattern, for when plain
+  #                   cutting cannot produce the path the service expects
+  #                   (catalog's own paths START with /api, so cutting
+  #                   /api/v1 off would cut too much).
+  # ==========================================================================
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # ------------------------------------------------------------------
+          # Waiting rules for the calls the gateway makes to the services.
+          # Without these, one stuck service could hold gateway connections
+          # open forever and slowly starve the whole front door.
+          #   connect-timeout : ms allowed to OPEN a connection to a service
+          #   response-timeout: total time allowed for the service's answer
+          # A breach answers the caller with 504 (gateway timeout).
+          # ------------------------------------------------------------------
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 5s
+
+          # ------------------------------------------------------------------
+          # Filters applied to EVERY route. RequestSize caps how big a
+          # request body may be: nobody legitimately POSTs us a megabyte of
+          # JSON, and a deliberately huge body should die at the edge (413)
+          # instead of exhausting a service's memory.
+          # ------------------------------------------------------------------
+          default-filters:
+            - name: RequestSize
+              args:
+                maxSize: 1MB
+
+          # ------------------------------------------------------------------
+          # CORS: which WEBSITES a browser may call this API from. Declared
+          # ONCE here for everyone - per-service CORS rules drifting apart
+          # is exactly the mess a gateway exists to prevent. The only
+          # allowed origin is our future web app's dev address.
+          # (CORS restrains browsers only; curl and servers ignore it.
+          # The real guards remain tokens and validation.)
+          # ------------------------------------------------------------------
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowed-origins:
+                  - "http://localhost:3000"
+                allowed-methods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowed-headers: "*"
+                max-age: 3600
+
+          routes:
+            # ---- catalog: events ------------------------------------------
+            # outside:  /api/v1/events/...
+            # catalog hears: /api/events/...
+            # (the $\{rest} spelling with the backslash is deliberate: it
+            # stops Spring reading ${rest} as a settings placeholder before
+            # the gateway ever sees it)
+            - id: catalog-events
+              uri: http://localhost:8080
+              predicates:
+                - Path=/api/v1/events/**
+              filters:
+                - RewritePath=/api/v1/(?<rest>.*), /api/$\{rest}
+
+            # ---- identity: login machinery --------------------------------
+            # outside:  /api/v1/oauth2/...   (token endpoint, public keys)
+            # identity hears: /oauth2/...
+            - id: identity-oauth
+              uri: http://localhost:8082
+              predicates:
+                - Path=/api/v1/oauth2/**
+              filters:
+                - StripPrefix=2
+
+            # ---- identity: account endpoints -------------------------------
+            # outside:  /api/v1/me           identity hears: /me
+            # outside:  /api/v1/auth/logout  identity hears: /auth/logout
+            - id: identity-account
+              uri: http://localhost:8082
+              predicates:
+                - Path=/api/v1/me,/api/v1/auth/**
+              filters:
+                - StripPrefix=2

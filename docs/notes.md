@@ -244,3 +244,120 @@ with their own frozen clocks): fresh delivery passes with 90 seconds of
 clock drift; one changed byte fails; a six-minute-old replay fails with a
 perfect signature; a freshened timestamp fails; a forger with the wrong
 secret fails; garbage headers answer false instead of crashing.
+
+
+## 2027-01-01 - Why the edge-gateway module is NOT a copy of the service template
+
+The gateway deliberately breaks the pattern every other module follows: no
+domain package, no JPA, no database, no Flyway. A gateway owns no data -
+its whole job is receive, apply the shared rules, forward. Owning nothing
+is what lets it crash, restart, or scale to five copies at any moment with
+nothing lost.
+
+It also runs on a different engine: Netty (event loop - a small crew of
+threads that never wait) instead of Tomcat (one thread per request). The
+startup log line "Netty started on port 8081" is the proof. The price is
+the module's one iron rule: nothing may block - no JDBC, no Thread.sleep,
+no ordinary waiting HTTP call - because a blocked event-loop thread
+freezes every request parked on it, not just its own.
+EOF
+
+
+## 2027-01-02 - Why the gateway must never put the request id in MDC
+
+MDC is a pocket sewn onto a THREAD: whatever you put in it, Logback prints
+on every log line that thread writes. In a servlet service this is perfect,
+because one request owns one thread from start to finish - the pocket
+effectively belongs to the request. SecurityContextHolder rests on the
+same assumption (ThreadLocal); this is that lesson wearing a new coat.
+
+On the gateway's event loop the assumption is false: a handful of threads
+serve ALL requests by taking tiny turns, and one request can hop threads
+mid-flight. A pocket sewn onto the thread then belongs to whichever
+request happens to be holding the thread - so ids silently vanish from
+log lines, or worse, bleed onto another request's lines. No exception, no
+warning, just wrong logs.
+
+The gateway-native fix: per-request data lives ON THE EXCHANGE (the object
+that represents one request's trip through the gateway) -
+exchange.getAttributes().put("requestId", id) - and the filter writes the
+id into its log message text by hand.
+
+The split, permanently: servlet services keep MDC (there one request
+really does own one thread - platform-common's TraceIdFilter stays exactly
+as it is); only the gateway must avoid it. Proof pinned: grep for
+"import org.slf4j.MDC" in edge-gateway/src finds nothing.
+
+
+## 2027-01-02 - Why the gateway checking tokens does not excuse the services
+
+The gateway now rejects garbage tokens at the front door (signature and
+expiry checked against identity's published keys) - junk is turned away
+before any forwarding, which is cheap and keeps noise out of service logs.
+
+But every service keeps its FULL validation (signature, issuer, audience,
+expiry, permissions), unchanged. The reason is one sentence: anything that
+can reach a service directly - another container on the same network, a
+port someone forgot was exposed, a future neighbour service - bypasses the
+edge entirely. The edge guards one road in; it cannot guard the building.
+
+Defence in depth, third appearance in this project: two tenant walls in
+the queries, permission checks above ownership checks, and now an edge
+check in front of service checks. Each layer assumes the others might be
+absent.
+
+Pinned by GatewayTokenPrecheckTest: garbage token -> 401 and the service
+behind the gateway sees NOTHING; valid token -> passes and is forwarded
+UNTOUCHED, precisely so the service can check it again itself.
+
+## 2027-01-02 - Check-and-spend must be one indivisible step
+
+A rate limiter that checks "is a token there?" and then spends it as TWO
+separate steps has a gap between them. Under load, two threads can both
+see "one token left" inside that gap and both get in. A staged demo with
+the guard removed over-admitted in 11 of 200 rounds - the limiter broke
+exactly under heavy load, the one moment it exists for.
+
+Our in-memory bucket closes the gap with a per-bucket synchronized block,
+and the one-token-heist test (fifty threads, one token, exactly one
+admitted, 200 rounds) pins it forever.
+
+The same law follows the bucket wherever it lives: when the buckets move
+to Redis so several gateway copies share one set of counts (Task 4.4),
+check-and-spend becomes a Lua script, which Redis runs as one indivisible
+step on the server.
+
+## 2027-01-02 - If the rate limiter itself breaks: we fail OPEN
+
+The question every limiter must answer before real traffic: when the
+limiter itself cannot work (its shared store unreachable, its state
+lost), does the gateway let everyone through (fail open) or refuse
+everyone (fail closed)?
+
+Decision: the zenith edge fails OPEN for rate limiting.
+
+Why: rate limiting is about LOAD, not PERMISSION. The token check at the
+gateway and the full checks inside every service still stand on their
+own - a broken limiter opens no locked door. Failing closed would turn
+any limiter hiccup into a total outage: the protection would become the
+damage.
+
+Accepted risk, stated honestly: while the limiter is down we are exposed
+to floods and abusive callers at full force. So a limiter failure must
+be LOUD - logged as an error and alarmed on - never a silent pass-through.
+
+(Today's in-memory bucket lives inside the gateway process and cannot
+really be "down" on its own. The decision is written now so that the
+Redis-backed limiter in Task 4.4 is built to it, not decided by accident
+in a catch block.)
+
+## 2027-01-02 - TODO: prove the limiter ACCURATE, not just working
+
+Two parallel curl loops proved the limiter works: 29 requests admitted
+around a capacity-20 burst, everything else refused politely with 429 +
+Retry-After. But curl loops cannot prove it is ACCURATE - that the
+admitted count exactly matches capacity + refill over the window.
+
+TODO (after Task 3.1 teaches k6): re-run with k6, 500 concurrent
+clients against one route, and check the admitted count against the
+configured limit. Until then the limiter is trusted-but-unmeasured.

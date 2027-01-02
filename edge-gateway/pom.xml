@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.pavan.zenith</groupId>
+        <artifactId>zenith-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>edge-gateway</artifactId>
+
+    <!-- ========================================================================
+         THE ONE FRONT DOOR. Deliberately NOT a copy of the service template:
+
+           * no domain package, no JPA, no database, no Flyway - a gateway owns
+             no data, which is exactly why it can crash, restart, or be cloned
+             freely;
+           * no spring-boot-starter-web - that would drag in Tomcat (one thread
+             per request). The gateway runs on Netty's event loop instead: a
+             handful of threads that never wait, which is what lets it hold
+             thousands of connections cheaply. The gateway starter below brings
+             Netty with it.
+
+         The starter's full name ends in "-server-webflux" - that suffix marks
+         the reactive (event-loop) edition. A "-server-webmvc" twin exists that
+         runs on ordinary Tomcat; picking it by accident would silently give us
+         the wrong engine.
+         ======================================================================== -->
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-gateway-server-webflux</artifactId>
+        </dependency>
+
+        <!-- health endpoint, same as every other zenith application -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- the front-door token check: verify Bearer token signatures
+             against identity's published keys before forwarding. On this
+             reactive application Spring wires its reactive security flavour
+             automatically - the non-blocking one, as the event loop demands. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>
